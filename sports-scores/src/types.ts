@@ -79,3 +79,73 @@ export interface ScoreboardResponse {
   leagues: League[];
   events: Game[];
 }
+
+export interface Leader {
+  displayValue: string;
+  athlete?: {
+    id: string;
+    fullName: string;
+    displayName: string;
+    shortName: string;
+    headshot?: { href: string };
+    position?: { abbreviation: string };
+  };
+  team: {
+    id: string;
+  };
+}
+
+export interface Pickcenter {
+  provider: { name: string };
+  details: string; // e.g. "NY -1.5"
+  overUnder: number;
+  spread: number;
+}
+
+export interface WinProbability {
+  tiePercentage: number;
+  homeWinPercentage: number;
+  secondsLeft: number;
+  playId: string;
+}
+
+export interface BoxScore {
+  teams: {
+    team: Team;
+    statistics: {
+      name: string;
+      displayValue: string;
+      label: string;
+    }[];
+  }[];
+  players: {
+    team: Team;
+    statistics: {
+      athletes: {
+        athlete: { displayName: string };
+        stats: string[];
+      }[];
+      names: string[];
+      labels: string[];
+    }[];
+  }[];
+}
+
+export interface GameSummary {
+  header: {
+    id: string;
+    competitions: {
+      competitors: Competitor[];
+    }[];
+  };
+  boxscore?: BoxScore;
+  leaders?: {
+    team: { id: string; abbreviation: string };
+    leaders: {
+      displayValue: string;
+      athlete: { fullName: string; headshot?: { href: string } };
+    }[];
+  }[];
+  pickcenter?: Pickcenter[];
+  winProbability?: WinProbability[];
+}

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__exa__get_code_context_exa",
+      "Bash(bun run lint:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

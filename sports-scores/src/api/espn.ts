@@ -1,5 +1,4 @@
-import fetch from 'node-fetch';
-import { ScoreboardResponse, Game } from '../types';
+import { ScoreboardResponse, Game, GameSummary } from '../types';
 
 const BASE_URL = 'http://site.api.espn.com/apis/site/v2/sports';
 
@@ -40,5 +39,24 @@ export async function getScoreboard(sport: string, league: string, team?: string
   } catch (error) {
     console.error('Error fetching scoreboard:', error);
     return [];
+  }
+}
+
+export async function getGameSummary(
+  sport: string,
+  league: string,
+  gameId: string,
+): Promise<GameSummary | null> {
+  const url = `${BASE_URL}/${sport}/${league}/summary?event=${gameId}`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch summary: ${response.statusText}`);
+    }
+    return (await response.json()) as GameSummary;
+  } catch (error) {
+    console.error('Error fetching game summary:', error);
+    return null;
   }
 }

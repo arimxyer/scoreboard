@@ -44,7 +44,7 @@ export default function Command() {
         description="Try changing the league or search query"
       />
       {games?.map((game) => (
-        <GameListItem key={game.id} game={game} />
+        <GameListItem key={game.id} game={game} sport={sport} league={league} />
       ))}
     </List>
   );

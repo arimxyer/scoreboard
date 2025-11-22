@@ -6,9 +6,11 @@ import React from 'react';
 
 interface Props {
   game: Game;
+  sport: string;
+  league: string;
 }
 
-export default function GameListItem({ game }: Props) {
+export default function GameListItem({ game, sport, league }: Props) {
   const { push } = useNavigation();
   const competition = game.competitions[0];
   const homeTeam = competition.competitors.find((c) => c.homeAway === 'home');
@@ -50,7 +52,7 @@ export default function GameListItem({ game }: Props) {
           <Action
             title="Show Details"
             icon={Icon.Sidebar}
-            onAction={() => push(<GameDetail game={game} />)}
+            onAction={() => push(<GameDetail game={game} sport={sport} league={league} />)}
           />
         </ActionPanel>
       }
