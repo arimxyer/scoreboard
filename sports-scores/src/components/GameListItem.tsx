@@ -43,7 +43,7 @@ export default function GameListItem({ game }: Props) {
       subtitle={game.shortName}
       accessories={[
         { text: broadcasts, icon: broadcasts ? Icon.Monitor : undefined },
-        { text: accessoryTitle, color: accessoryColor },
+        { text: { value: accessoryTitle, color: accessoryColor } },
       ]}
       actions={
         <ActionPanel>

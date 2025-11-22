@@ -18,6 +18,12 @@ export interface Team {
   record?: string;
 }
 
+export interface Statistic {
+  name: string;
+  abbreviation: string;
+  displayValue: string;
+}
+
 export interface Competitor {
   id: string;
   uid: string;
@@ -27,7 +33,7 @@ export interface Competitor {
   team: Team;
   score: string;
   linescores?: { value: number }[];
-  statistics?: any[];
+  statistics?: Statistic[];
   records?: { summary: string }[];
 }
 
