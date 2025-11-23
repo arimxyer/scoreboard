@@ -77,8 +77,8 @@ export default function GameDetail({ game, sport, league }: Props) {
       markdown += renderStandardBoxScore(gameSummary.boxscore.players, sport, homeTeam, awayTeam);
     }
 
-    // Add ESPN link note
-    markdown += `**View full statistics on ESPN**\n\n`;
+    // Add ESPN link
+    markdown += `[**View full statistics on ESPN**](${buildEspnGameUrl(sport, league, game.id)})\n\n`;
   }
 
   const broadcasts = competition.broadcasts?.map((b) => b.names.join(', ')).join(', ');

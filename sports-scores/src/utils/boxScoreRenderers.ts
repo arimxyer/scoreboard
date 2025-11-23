@@ -48,13 +48,9 @@ export function renderFootballBoxScore(
 
   // Process each stat category
   footballCategories.forEach((category) => {
-    // Collect all players from both teams for this category
-    const allCategoryPlayers: Array<{
-      team: { id: string; displayName: string; abbreviation: string; logo?: string };
-      athlete: { displayName: string };
-      stats: string[];
-    }> = [];
-
+    // Collect players by team for this category
+    const awayTeamPlayers: Array<{ athlete: { displayName: string }; stats: string[] }> = [];
+    const homeTeamPlayers: Array<{ athlete: { displayName: string }; stats: string[] }> = [];
     let categoryLabels: string[] = [];
 
     playersData.forEach((teamData) => {
@@ -62,50 +58,61 @@ export function renderFootballBoxScore(
 
       if (categoryStats && categoryStats.athletes.length > 0) {
         categoryLabels = categoryStats.labels;
+        const isHomeTeam = teamData.team.id === homeTeam.team.id;
 
         categoryStats.athletes.forEach((athleteEntry) => {
-          allCategoryPlayers.push({
-            team: teamData.team,
-            athlete: athleteEntry.athlete,
-            stats: athleteEntry.stats,
-          });
+          if (isHomeTeam) {
+            homeTeamPlayers.push({
+              athlete: athleteEntry.athlete,
+              stats: athleteEntry.stats,
+            });
+          } else {
+            awayTeamPlayers.push({
+              athlete: athleteEntry.athlete,
+              stats: athleteEntry.stats,
+            });
+          }
         });
       }
     });
 
     // Skip empty categories
-    if (allCategoryPlayers.length === 0) return;
+    if (awayTeamPlayers.length === 0 && homeTeamPlayers.length === 0) return;
 
     // Get priority columns (limit to 5 stats)
     const priorityIndices = getPriorityBoxScoreColumns('football', categoryLabels, category.name);
     const priorityLabels = priorityIndices.map((i) => categoryLabels[i]);
 
-    // Build table header with category name
-    markdown += `### ${category.displayName}\n`;
+    // Category header
+    markdown += `### ${category.displayName}\n\n`;
 
-    // Add team matchup with logos
-    const awayLogo = getTeamLogoMarkdown(awayTeam.team, 16);
-    const homeLogo = getTeamLogoMarkdown(homeTeam.team, 16);
-    markdown += `${awayLogo} **${awayTeam.team.abbreviation}** vs ${homeLogo} **${homeTeam.team.abbreviation}**\n\n`;
+    // Away team sub-table
+    if (awayTeamPlayers.length > 0) {
+      const awayLogo = getTeamLogoMarkdown(awayTeam.team, 16);
+      markdown += `#### ${awayLogo} ${awayTeam.team.displayName}\n\n`;
+      markdown += `| Player | ${priorityLabels.join(' | ')} |\n`;
+      markdown += `| --- | ${priorityLabels.map(() => '---').join(' | ')} |\n`;
 
-    // Build column headers
-    markdown += `| Team | Player | ${priorityLabels.join(' | ')} |\n`;
-    markdown += `| --- | --- | ${priorityLabels.map(() => '---').join(' | ')} |\n`;
+      awayTeamPlayers.forEach((player) => {
+        const priorityStats = priorityIndices.map((i) => player.stats[i]);
+        markdown += `| ${player.athlete.displayName} | ${priorityStats.join(' | ')} |\n`;
+      });
+      markdown += '\n';
+    }
 
-    // Build rows - sorted by team (away first, then home)
-    const sortedPlayers = allCategoryPlayers.sort((a, b) => {
-      const aIsHome = a.team.id === homeTeam.team.id;
-      const bIsHome = b.team.id === homeTeam.team.id;
-      if (aIsHome === bIsHome) return 0;
-      return aIsHome ? 1 : -1; // Away team first
-    });
+    // Home team sub-table
+    if (homeTeamPlayers.length > 0) {
+      const homeLogo = getTeamLogoMarkdown(homeTeam.team, 16);
+      markdown += `#### ${homeLogo} ${homeTeam.team.displayName}\n\n`;
+      markdown += `| Player | ${priorityLabels.join(' | ')} |\n`;
+      markdown += `| --- | ${priorityLabels.map(() => '---').join(' | ')} |\n`;
 
-    sortedPlayers.forEach((player) => {
-      const priorityStats = priorityIndices.map((i) => player.stats[i]);
-      markdown += `| **${player.team.abbreviation}** | ${player.athlete.displayName} | ${priorityStats.join(' | ')} |\n`;
-    });
-
-    markdown += '\n';
+      homeTeamPlayers.forEach((player) => {
+        const priorityStats = priorityIndices.map((i) => player.stats[i]);
+        markdown += `| ${player.athlete.displayName} | ${priorityStats.join(' | ')} |\n`;
+      });
+      markdown += '\n';
+    }
   });
 
   return markdown;
