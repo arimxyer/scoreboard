@@ -6,11 +6,10 @@ import GameListItem from './components/GameListItem';
 import { usePromise } from '@raycast/utils';
 import { format, getYear, addDays, subDays } from 'date-fns';
 import { NFLSeasonType, getWeekDates } from './utils/dateHelpers';
+import { parseSearchQuery, getSearchHints } from './utils/searchParser';
+import { Game, Competitor } from './types';
 
 export default function Command() {
-  const [selectedLeagueKey, setSelectedLeagueKey] = useState<string>(
-    `${LEAGUES[0].sport}/${LEAGUES[0].league}`,
-  );
   const [searchText, setSearchText] = useState<string>('');
 
   // Date navigation state
@@ -19,12 +18,8 @@ export default function Command() {
   const [selectedSeasonType, setSelectedSeasonType] = useState<number>(NFLSeasonType.RegularSeason);
   const [dateMode, setDateMode] = useState<'daily' | 'weekly'>('daily');
 
-  const [sport, league] = selectedLeagueKey.split('/');
-
-  // Determine if current league is football
-  const isFootball = useMemo(() => {
-    return sport === 'football';
-  }, [sport]);
+  // Parse search query
+  const searchResult = useMemo(() => parseSearchQuery(searchText), [searchText]);
 
   // Current season year
   const currentSeason = useMemo(() => {
@@ -32,6 +27,16 @@ export default function Command() {
   }, []);
 
   // Build scoreboard options based on date mode
+  // Stringify to create stable key for preventing unnecessary refetches
+  const scoreboardOptionsKey = useMemo(() => {
+    if (dateMode === 'weekly' && selectedWeek !== null) {
+      return `week:${selectedWeek}:${selectedSeasonType}:${currentSeason}`;
+    } else if (dateMode === 'daily' && selectedDate) {
+      return `date:${selectedDate}`;
+    }
+    return 'undefined';
+  }, [dateMode, selectedDate, selectedWeek, selectedSeasonType, currentSeason]);
+
   const scoreboardOptions = useMemo<ScoreboardOptions | undefined>(() => {
     if (dateMode === 'weekly' && selectedWeek !== null) {
       // Week-based query for football
@@ -47,15 +52,39 @@ export default function Command() {
       };
     }
     return undefined;
-  }, [dateMode, selectedDate, selectedWeek, selectedSeasonType, currentSeason]);
+  }, [scoreboardOptionsKey]);
 
-  const { isLoading, data: games } = usePromise(
-    getScoreboard,
-    [sport, league, searchText, scoreboardOptions],
-    {
-      execute: !!sport && !!league,
+  // Fetch all leagues in parallel
+  const {
+    isLoading,
+    data: allLeaguesGames,
+    error,
+  } = usePromise(
+    async (options: ScoreboardOptions | undefined) => {
+      try {
+        const results = await Promise.all(
+          LEAGUES.map((league) => getScoreboard(league.sport, league.league, undefined, options)),
+        );
+        return LEAGUES.map((league, i) => ({
+          league,
+          games: results[i],
+        }));
+      } catch (err) {
+        console.error('Error fetching scoreboard data:', err);
+        // Return empty results on error rather than crashing
+        return LEAGUES.map((league) => ({
+          league,
+          games: [],
+        }));
+      }
     },
+    [scoreboardOptions],
   );
+
+  // Log any errors
+  if (error) {
+    console.error('usePromise error:', error);
+  }
 
   // Navigation callbacks
   const handlePreviousDate = () => {
@@ -99,15 +128,76 @@ export default function Command() {
     }
   };
 
-  // Group games by day for football weekly view
-  const gamesByDay = useMemo(() => {
-    if (!games || games.length === 0) {
-      return {};
+  // Group and filter games by league
+  const gamesByLeague = useMemo(() => {
+    if (!allLeaguesGames) return [];
+
+    let leaguesData = allLeaguesGames
+      .map(({ league, games }) => {
+        // Sort games by time within league
+        const sortedGames = [...games].sort(
+          (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+        );
+
+        return {
+          league,
+          games: sortedGames,
+          count: sortedGames.length,
+        };
+      })
+      .filter((lg) => lg.count > 0); // Only show leagues with games
+
+    // Apply search filter
+    if (searchResult.type === 'league') {
+      // Show only specific league
+      leaguesData = leaguesData.filter(
+        (lg) => `${lg.league.sport}/${lg.league.league}` === searchResult.league,
+      );
+    } else if (searchResult.type === 'team' || searchResult.type === 'combined') {
+      // If combined, first filter to specific league
+      if (searchResult.type === 'combined') {
+        leaguesData = leaguesData.filter(
+          (lg) => `${lg.league.sport}/${lg.league.league}` === searchResult.league,
+        );
+      }
+
+      // Then filter games by team
+      leaguesData = leaguesData
+        .map((lg) => {
+          const filteredGames = lg.games.filter((game) =>
+            game.competitions[0].competitors.some(
+              (comp: Competitor) =>
+                comp.team.displayName.toLowerCase().includes(searchResult.teamQuery || '') ||
+                comp.team.abbreviation.toLowerCase().includes(searchResult.teamQuery || ''),
+            ),
+          );
+          return {
+            ...lg,
+            games: filteredGames,
+            count: filteredGames.length,
+          };
+        })
+        .filter((lg) => lg.count > 0);
     }
 
-    // If football in weekly mode, group by day
-    if (isFootball && dateMode === 'weekly') {
-      return games.reduce(
+    return leaguesData;
+  }, [allLeaguesGames, searchResult]);
+
+  // Group games by day for football weekly view
+  const gamesByDay = useMemo(() => {
+    // Weekly view - group football games by day
+    if (dateMode === 'weekly' && selectedWeek !== null) {
+      // Only include football leagues
+      const footballLeagues = gamesByLeague.filter((lg) => lg.league.sport === 'football');
+
+      // Combine all football games and group by day
+      const allFootballGames = footballLeagues.flatMap((lg) => lg.games);
+
+      if (allFootballGames.length === 0) {
+        return {};
+      }
+
+      return allFootballGames.reduce(
         (acc, game) => {
           const gameDate = new Date(game.date);
           const dayKey = format(gameDate, 'EEEE M/d');
@@ -117,37 +207,24 @@ export default function Command() {
           acc[dayKey].push(game);
           return acc;
         },
-        {} as Record<string, typeof games>,
+        {} as Record<string, Game[]>,
       );
     }
 
-    // For non-football or daily mode, return all games in single group
-    return { 'All Games': games };
-  }, [games, isFootball, dateMode]);
+    // Daily mode or no week selected - return empty (use gamesByLeague instead)
+    return {};
+  }, [gamesByLeague, dateMode, selectedWeek]);
 
   return (
     <List
       isLoading={isLoading}
       onSearchTextChange={setSearchText}
-      searchBarPlaceholder="Filter by team..."
+      searchBarPlaceholder="Search leagues or teams (e.g., 'NBA', 'Lakers', 'nba:lakers')"
       throttle
       searchBarAccessory={
         <React.Fragment>
-          <List.Dropdown
-            tooltip="Select League"
-            value={selectedLeagueKey}
-            onChange={setSelectedLeagueKey}
-          >
-            {LEAGUES.map((l) => (
-              <List.Dropdown.Item
-                key={`${l.sport}/${l.league}`}
-                title={l.name}
-                value={`${l.sport}/${l.league}`}
-              />
-            ))}
-          </List.Dropdown>
-
-          {isFootball ? (
+          {searchResult.type === 'none' ||
+          (searchResult.type === 'league' && searchResult.league?.includes('football')) ? (
             // Football: Week dropdown
             <List.Dropdown
               tooltip="Select Week"
@@ -209,53 +286,73 @@ export default function Command() {
                 />
               </List.Dropdown.Section>
               <List.Dropdown.Section title="This Week">
-                {getWeekDates(new Date()).map((date) => (
-                  <List.Dropdown.Item
-                    key={format(date, 'yyyyMMdd')}
-                    title={format(date, 'EEEE M/d')}
-                    value={format(date, 'yyyyMMdd')}
-                  />
-                ))}
+                {getWeekDates(new Date())
+                  .filter((date) => {
+                    const dateStr = format(date, 'yyyyMMdd');
+                    const today = format(new Date(), 'yyyyMMdd');
+                    const yesterday = format(subDays(new Date(), 1), 'yyyyMMdd');
+                    const tomorrow = format(addDays(new Date(), 1), 'yyyyMMdd');
+                    // Exclude dates already shown in Quick Dates
+                    return dateStr !== today && dateStr !== yesterday && dateStr !== tomorrow;
+                  })
+                  .map((date) => (
+                    <List.Dropdown.Item
+                      key={format(date, 'yyyyMMdd')}
+                      title={format(date, 'EEEE M/d')}
+                      value={format(date, 'yyyyMMdd')}
+                    />
+                  ))}
               </List.Dropdown.Section>
             </List.Dropdown>
           )}
         </React.Fragment>
       }
     >
-      <List.EmptyView
-        title="No games found"
-        description="Try changing the league or search query"
-      />
-      {Object.entries(gamesByDay).map(([day, dayGames]) => {
-        // If only one group and it's "All Games", don't use section
-        if (day === 'All Games' && Object.keys(gamesByDay).length === 1) {
-          return dayGames.map((game) => (
-            <GameListItem
-              key={game.id}
-              game={game}
-              sport={sport}
-              league={league}
-              onPreviousDate={handlePreviousDate}
-              onNextDate={handleNextDate}
-              onPickDate={handlePickDate}
-              dateMode={dateMode}
-            />
-          ));
-        }
+      <List.EmptyView title="No games found" description={getSearchHints(searchText)} />
 
-        // Use List.Section for grouped games
-        return (
+      {/* Football Weekly View - Games grouped by day */}
+      {Object.keys(gamesByDay).length > 0 &&
+        Object.entries(gamesByDay).map(([day, dayGames]) => {
+          // Determine sport/league for these games (all football in weekly view)
+          const footballLeague = LEAGUES.find((l) => l.sport === 'football') || LEAGUES[0];
+          const games = dayGames as Game[];
+
+          return (
+            <List.Section
+              key={day}
+              title={day}
+              subtitle={`${games.length} game${games.length !== 1 ? 's' : ''}`}
+            >
+              {games.map((game) => (
+                <GameListItem
+                  key={game.id}
+                  game={game}
+                  sport={footballLeague.sport}
+                  league={footballLeague.league}
+                  onPreviousDate={handlePreviousDate}
+                  onNextDate={handleNextDate}
+                  onPickDate={handlePickDate}
+                  dateMode={dateMode}
+                />
+              ))}
+            </List.Section>
+          );
+        })}
+
+      {/* Regular View - All leagues as sections */}
+      {Object.keys(gamesByDay).length === 0 &&
+        gamesByLeague.map(({ league, games, count }) => (
           <List.Section
-            key={day}
-            title={day}
-            subtitle={`${dayGames.length} game${dayGames.length !== 1 ? 's' : ''}`}
+            key={`${league.sport}/${league.league}`}
+            title={league.name}
+            subtitle={`${count} game${count !== 1 ? 's' : ''}`}
           >
-            {dayGames.map((game) => (
+            {games.map((game) => (
               <GameListItem
                 key={game.id}
                 game={game}
-                sport={sport}
-                league={league}
+                sport={league.sport}
+                league={league.league}
                 onPreviousDate={handlePreviousDate}
                 onNextDate={handleNextDate}
                 onPickDate={handlePickDate}
@@ -263,8 +360,7 @@ export default function Command() {
               />
             ))}
           </List.Section>
-        );
-      })}
+        ))}
     </List>
   );
 }

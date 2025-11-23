@@ -2,9 +2,16 @@
   "permissions": {
     "allow": [
       "mcp__exa__get_code_context_exa",
-      "Bash(bun run lint:*)"
+      "Bash(bun run lint:*)",
+      "mcp__exa__web_search_exa",
+      "WebFetch(domain:developers.raycast.com)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []
-  }
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "mermaid-mcp"
+  ]
 }
