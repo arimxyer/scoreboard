@@ -149,3 +149,114 @@ export async function getGameSummary(
     return null;
   }
 }
+
+// Team cache for ID lookups (24-hour cache since teams rarely change)
+interface TeamListItem {
+  team: {
+    id: string;
+    displayName: string;
+    name: string;
+    abbreviation: string;
+    location: string;
+  };
+}
+
+const teamCache = new Map<string, { teams: TeamListItem[]; timestamp: number }>();
+const TEAM_CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+
+export async function getTeamByName(
+  sport: string,
+  league: string,
+  teamQuery: string,
+): Promise<{ id: string; displayName: string } | null> {
+  const cacheKey = `${sport}/${league}/teams`;
+  const cachedEntry = teamCache.get(cacheKey);
+
+  let teams: TeamListItem[];
+
+  // Check cache
+  if (cachedEntry && Date.now() - cachedEntry.timestamp < TEAM_CACHE_DURATION) {
+    teams = cachedEntry.teams;
+  } else {
+    // Fetch team list
+    try {
+      const response = await fetch(`${BASE_URL}/${sport}/${league}/teams`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch teams: ${response.statusText}`);
+      }
+      const data = (await response.json()) as {
+        sports?: { leagues?: { teams?: TeamListItem[] }[] }[];
+      };
+      teams = data.sports?.[0]?.leagues?.[0]?.teams || [];
+
+      // Cache the result
+      teamCache.set(cacheKey, { teams, timestamp: Date.now() });
+
+      // Limit cache size
+      if (teamCache.size > 20) {
+        const firstKey = teamCache.keys().next().value;
+        if (firstKey) teamCache.delete(firstKey);
+      }
+    } catch (error) {
+      console.error('Error fetching teams:', error);
+      return null;
+    }
+  }
+
+  // Search for team by name
+  const query = teamQuery.toLowerCase();
+  const team = teams.find((t) => {
+    const teamData = t.team;
+    return (
+      teamData.displayName?.toLowerCase().includes(query) ||
+      teamData.name?.toLowerCase().includes(query) ||
+      teamData.abbreviation?.toLowerCase() === query ||
+      teamData.location?.toLowerCase().includes(query)
+    );
+  });
+
+  return team
+    ? {
+        id: team.team.id,
+        displayName: team.team.displayName,
+      }
+    : null;
+}
+
+export async function getTeamSchedule(
+  sport: string,
+  league: string,
+  teamId: string,
+  season?: number,
+): Promise<Game[]> {
+  // Check cache first
+  const cacheKey = getCacheKey(sport, `${league}/teams/${teamId}`, undefined, { season });
+  const cachedData = getCachedData(cacheKey);
+  if (cachedData) {
+    return cachedData;
+  }
+
+  let url = `${BASE_URL}/${sport}/${league}/teams/${teamId}/schedule`;
+
+  if (season) {
+    url += `?season=${season}`;
+  }
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch team schedule: ${response.statusText}`);
+    }
+
+    const data = (await response.json()) as { events?: Game[] };
+    const games = data.events || [];
+
+    // Cache the results
+    setCachedData(cacheKey, games);
+
+    return games;
+  } catch (error) {
+    console.error('Error fetching team schedule:', error);
+    return [];
+  }
+}
