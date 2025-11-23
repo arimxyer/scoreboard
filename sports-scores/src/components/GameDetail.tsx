@@ -1,7 +1,8 @@
-import { Detail, Icon } from '@raycast/api';
+import { Detail } from '@raycast/api';
 import { Game } from '../types';
 import React from 'react';
 import { usePromise } from '@raycast/utils';
+import { format } from 'date-fns';
 import { getGameSummary } from '../api/espn';
 import {
   getPeriodLabels,
@@ -10,9 +11,15 @@ import {
   getStatusIcon,
   getStatusColor,
   getStatusDisplayText,
-  getPriorityBoxScoreColumns,
   buildEspnGameUrl,
+  isFootball,
 } from '../utils/sportHelpers';
+import { renderFootballBoxScore, renderStandardBoxScore } from '../utils/boxScoreRenderers';
+import {
+  getTeamLogoImage,
+  getPlayerHeadshotImage,
+  getTeamLogoMarkdown,
+} from '../utils/imageHelpers';
 import {
   formatPlayerStat,
   formatRecord,
@@ -38,8 +45,13 @@ export default function GameDetail({ game, sport, league }: Props) {
   const gameSummary = summary;
 
   // Build markdown content
+  const awayLogo = getTeamLogoMarkdown(awayTeam.team, 48);
+  const homeLogo = getTeamLogoMarkdown(homeTeam.team, 48);
+
+  // ESPN-style scoreboard with big logos and scores
   let markdown = `# ${game.name}\n\n`;
-  markdown += `**${game.status.type.detail}** - ${awayTeam.team.abbreviation} ${awayTeam.score}, ${homeTeam.team.abbreviation} ${homeTeam.score}\n\n`;
+  markdown += `| ${awayLogo} | **${awayTeam.score}** | vs | **${homeTeam.score}** | ${homeLogo} |\n`;
+  markdown += `| :---: | :---: | :---: | :---: | :---: |\n\n`;
 
   // --- LINESCORE TABLE ---
   if (awayTeam.linescores && homeTeam.linescores && awayTeam.linescores.length > 0) {
@@ -58,33 +70,12 @@ export default function GameDetail({ game, sport, league }: Props) {
   if (gameSummary && gameSummary.boxscore?.players) {
     markdown += `## Box Score\n\n`;
 
-    gameSummary.boxscore.players.forEach((teamPlayers) => {
-      const team = teamPlayers.team.id === homeTeam.team.id ? homeTeam.team : awayTeam.team;
-      markdown += `### ${team.displayName}\n\n`;
-
-      // Get all available labels
-      const allLabels = teamPlayers.statistics[0].labels;
-
-      // Get priority column indices
-      const priorityIndices = getPriorityBoxScoreColumns(sport, allLabels);
-
-      // Build filtered headers (Player + priority columns)
-      const priorityLabels = priorityIndices.map((i) => allLabels[i]);
-      const headers = ['Player', ...priorityLabels];
-
-      markdown += `| ${headers.join(' | ')} |\n`;
-      markdown += `| ${headers.map(() => '---').join(' | ')} |\n`;
-
-      // Build rows with only priority columns
-      teamPlayers.statistics.forEach((playerStats) => {
-        playerStats.athletes.forEach((athleteEntry) => {
-          const priorityStats = priorityIndices.map((i) => athleteEntry.stats[i]);
-          const row = [athleteEntry.athlete.displayName, ...priorityStats];
-          markdown += `| ${row.join(' | ')} |\n`;
-        });
-      });
-      markdown += `\n`;
-    });
+    // Use sport-specific rendering
+    if (isFootball(sport)) {
+      markdown += renderFootballBoxScore(gameSummary.boxscore.players, homeTeam, awayTeam);
+    } else {
+      markdown += renderStandardBoxScore(gameSummary.boxscore.players, sport, homeTeam, awayTeam);
+    }
 
     // Add ESPN link note
     markdown += `**View full statistics on ESPN**\n\n`;
@@ -107,7 +98,10 @@ export default function GameDetail({ game, sport, league }: Props) {
             />
           </Detail.Metadata.TagList>
 
-          <Detail.Metadata.Label title="Date" text={new Date(game.date).toLocaleString()} />
+          <Detail.Metadata.Label
+            title="Date"
+            text={format(new Date(game.date), "EEE, MMM d, yyyy 'at' h:mm a")}
+          />
 
           {/* ESPN Link */}
           {game.id && (
@@ -120,68 +114,49 @@ export default function GameDetail({ game, sport, league }: Props) {
 
           <Detail.Metadata.Separator />
 
-          {/* Matchup with icon */}
+          {/* Records */}
+          <Detail.Metadata.Label title="Records" text="" />
           <Detail.Metadata.Label
-            title="Matchup"
-            text={`${awayTeam.team.abbreviation} vs ${homeTeam.team.abbreviation}`}
-            icon={Icon.Person}
+            title={homeTeam.team.abbreviation}
+            text={formatRecord(homeTeam.records)}
+            icon={getTeamLogoImage(homeTeam.team)}
           />
-
-          {/* Records with icon */}
           <Detail.Metadata.Label
-            title="Records"
-            text={`${formatRecord(awayTeam.records)} | ${formatRecord(homeTeam.records)}`}
-            icon={Icon.BarChart}
+            title={awayTeam.team.abbreviation}
+            text={formatRecord(awayTeam.records)}
+            icon={getTeamLogoImage(awayTeam.team)}
           />
 
           <Detail.Metadata.Separator />
 
-          {/* Game Leaders with icon */}
+          {/* Game Leaders - stacked vertically by team */}
           {gameSummary?.leaders && (
             <>
-              <Detail.Metadata.Label title="Game Leaders" icon={Icon.Star} text="" />
-              {
-                gameSummary.leaders.map((teamLeaders) => {
-                  const isHomeTeam = teamLeaders.team.id === homeTeam.team.id;
-                  const team = isHomeTeam ? homeTeam.team : awayTeam.team;
-                  const otherTeamLeaders = gameSummary.leaders?.find(
-                    (tl) => tl.team.id !== teamLeaders.team.id,
+              <Detail.Metadata.Label title="Game Leaders" text="" />
+              {gameSummary.leaders.map((teamLeaders) => {
+                const team = teamLeaders.team.id === homeTeam.team.id ? homeTeam : awayTeam;
+
+                return getTopItems(teamLeaders.leaders, 3).map((category) => {
+                  const leader = category.leaders[0];
+
+                  return (
+                    <Detail.Metadata.Label
+                      key={`${team.team.id}-${category.name}`}
+                      title={`${category.displayName} - ${team.team.abbreviation}`}
+                      text={formatPlayerStat(leader?.athlete, leader?.displayValue || '0')}
+                      icon={getPlayerHeadshotImage(leader?.athlete?.headshot?.href)}
+                    />
                   );
-
-                  return getTopItems(teamLeaders.leaders, 3).map((category, idx) => {
-                    const otherCategory = otherTeamLeaders?.leaders[idx];
-                    if (!otherCategory) return null;
-
-                    const awayLeader = isHomeTeam ? otherCategory.leaders[0] : category.leaders[0];
-                    const homeLeader = isHomeTeam ? category.leaders[0] : otherCategory.leaders[0];
-
-                    const awayText = formatPlayerStat(
-                      awayLeader?.athlete,
-                      awayLeader?.displayValue || '0',
-                    );
-                    const homeText = formatPlayerStat(
-                      homeLeader?.athlete,
-                      homeLeader?.displayValue || '0',
-                    );
-
-                    return (
-                      <Detail.Metadata.Label
-                        key={`${team.id}-${category.name}`}
-                        title={category.displayName || category.name}
-                        text={`${awayText} | ${homeText}`}
-                      />
-                    );
-                  });
-                })[0]
-              }
+                });
+              })}
               <Detail.Metadata.Separator />
             </>
           )}
 
-          {/* Team Statistics with icon */}
+          {/* Team Statistics */}
           {gameSummary?.boxscore?.teams && (
             <>
-              <Detail.Metadata.Label title="Team Statistics" icon={Icon.BarChart} text="" />
+              <Detail.Metadata.Label title="Team Statistics" text="" />
               {(() => {
                 const awayStats = gameSummary.boxscore.teams.find(
                   (t) => t.team.id === awayTeam.team.id,
@@ -192,27 +167,34 @@ export default function GameDetail({ game, sport, league }: Props) {
 
                 if (!awayStats || !homeStats) return null;
 
-                return getTopItems(awayStats, 6).map((stat) => {
-                  const hStat = homeStats.find((s) => s.name === stat.name);
-                  if (!hStat) return null;
+                return getTopItems(homeStats, 6).flatMap((stat) => {
+                  const aStat = awayStats.find((s) => s.name === stat.name);
+                  if (!aStat) return [];
 
-                  return (
+                  return [
                     <Detail.Metadata.Label
-                      key={stat.name}
-                      title={stat.label}
-                      text={`${stat.displayValue} | ${hStat.displayValue}`}
-                    />
-                  );
+                      key={`${stat.name}-home`}
+                      title={`${stat.label} - ${homeTeam.team.abbreviation}`}
+                      text={stat.displayValue}
+                      icon={getTeamLogoImage(homeTeam.team)}
+                    />,
+                    <Detail.Metadata.Label
+                      key={`${stat.name}-away`}
+                      title={`${aStat.label} - ${awayTeam.team.abbreviation}`}
+                      text={aStat.displayValue}
+                      icon={getTeamLogoImage(awayTeam.team)}
+                    />,
+                  ];
                 });
               })()}
               <Detail.Metadata.Separator />
             </>
           )}
 
-          {/* Betting with icon */}
+          {/* Betting */}
           {gameSummary?.pickcenter && (
             <>
-              <Detail.Metadata.Label title="Betting" icon={Icon.Coins} text="" />
+              <Detail.Metadata.Label title="Betting" text="" />
               {(() => {
                 const odds = formatBettingOdds(
                   gameSummary.pickcenter,
@@ -224,14 +206,28 @@ export default function GameDetail({ game, sport, league }: Props) {
                 return (
                   <>
                     <Detail.Metadata.Label
-                      title={getSpreadLabel(sport)}
-                      text={`${odds.spread.away} | ${odds.spread.home}`}
+                      title={`${getSpreadLabel(sport)} - ${homeTeam.team.abbreviation}`}
+                      text={odds.spread.home}
+                      icon={getTeamLogoImage(homeTeam.team)}
+                    />
+                    <Detail.Metadata.Label
+                      title={`${getSpreadLabel(sport)} - ${awayTeam.team.abbreviation}`}
+                      text={odds.spread.away}
+                      icon={getTeamLogoImage(awayTeam.team)}
                     />
                     {odds.moneyline && (
-                      <Detail.Metadata.Label
-                        title="Moneyline"
-                        text={`${odds.moneyline.away} | ${odds.moneyline.home}`}
-                      />
+                      <>
+                        <Detail.Metadata.Label
+                          title={`Moneyline - ${homeTeam.team.abbreviation}`}
+                          text={odds.moneyline.home}
+                          icon={getTeamLogoImage(homeTeam.team)}
+                        />
+                        <Detail.Metadata.Label
+                          title={`Moneyline - ${awayTeam.team.abbreviation}`}
+                          text={odds.moneyline.away}
+                          icon={getTeamLogoImage(awayTeam.team)}
+                        />
+                      </>
                     )}
                     <Detail.Metadata.Label title="Over/Under" text={odds.overUnder} />
                   </>
@@ -241,16 +237,13 @@ export default function GameDetail({ game, sport, league }: Props) {
             </>
           )}
 
-          {/* Broadcast with icon */}
-          {broadcasts && (
-            <Detail.Metadata.Label title="Broadcast" text={broadcasts} icon={Icon.Video} />
-          )}
+          {/* Broadcast */}
+          {broadcasts && <Detail.Metadata.Label title="Broadcast" text={broadcasts} />}
 
-          {/* Venue with icon */}
+          {/* Venue */}
           {competition.venue && (
             <Detail.Metadata.Label
               title="Venue"
-              icon={Icon.Pin}
               text={`${competition.venue.fullName}${competition.venue.address ? ` - ${competition.venue.address.city}, ${competition.venue.address.state}` : ''}`}
             />
           )}
