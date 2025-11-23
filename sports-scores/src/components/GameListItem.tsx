@@ -8,9 +8,21 @@ interface Props {
   game: Game;
   sport: string;
   league: string;
+  onPreviousDate?: () => void;
+  onNextDate?: () => void;
+  onPickDate?: (date: Date | null) => void;
+  dateMode?: 'daily' | 'weekly';
 }
 
-export default function GameListItem({ game, sport, league }: Props) {
+export default function GameListItem({
+  game,
+  sport,
+  league,
+  onPreviousDate,
+  onNextDate,
+  onPickDate,
+  dateMode = 'daily',
+}: Props) {
   const { push } = useNavigation();
   const competition = game.competitions[0];
   const homeTeam = competition.competitors.find((c) => c.homeAway === 'home');
@@ -54,6 +66,32 @@ export default function GameListItem({ game, sport, league }: Props) {
             icon={Icon.Sidebar}
             onAction={() => push(<GameDetail game={game} sport={sport} league={league} />)}
           />
+
+          <ActionPanel.Section title="Navigation">
+            {onPreviousDate && (
+              <Action
+                title={dateMode === 'weekly' ? 'Previous Week' : 'Previous Day'}
+                icon={Icon.ChevronLeft}
+                shortcut={{ modifiers: ['cmd'], key: '[' }}
+                onAction={onPreviousDate}
+              />
+            )}
+            {onNextDate && (
+              <Action
+                title={dateMode === 'weekly' ? 'Next Week' : 'Next Day'}
+                icon={Icon.ChevronRight}
+                shortcut={{ modifiers: ['cmd'], key: ']' }}
+                onAction={onNextDate}
+              />
+            )}
+            {onPickDate && (
+              <Action.PickDate
+                title="Pick Specific Date"
+                icon={Icon.Calendar}
+                onChange={onPickDate}
+              />
+            )}
+          </ActionPanel.Section>
         </ActionPanel>
       }
     />

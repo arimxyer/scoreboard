@@ -12,8 +12,47 @@ export const LEAGUES = [
   { name: 'Soccer (EPL)', sport: 'soccer', league: 'eng.1' },
 ];
 
-export async function getScoreboard(sport: string, league: string, team?: string): Promise<Game[]> {
-  const url = `${BASE_URL}/${sport}/${league}/scoreboard`;
+export interface ScoreboardOptions {
+  date?: string; // YYYYMMDD format
+  dateRange?: string; // YYYYMMDD-YYYYMMDD format
+  week?: number; // For football
+  seasonType?: number; // For football (1=pre, 2=regular, 3=post)
+  season?: number; // Year (for week queries)
+}
+
+export async function getScoreboard(
+  sport: string,
+  league: string,
+  team?: string,
+  options?: ScoreboardOptions,
+): Promise<Game[]> {
+  let url = `${BASE_URL}/${sport}/${league}/scoreboard`;
+
+  // Build query parameters based on options
+  const params = new URLSearchParams();
+
+  if (options) {
+    // Week-based query for football
+    if (options.week !== undefined && options.season && options.seasonType) {
+      params.append('dates', String(options.season));
+      params.append('seasontype', String(options.seasonType));
+      params.append('week', String(options.week));
+    }
+    // Date range query
+    else if (options.dateRange) {
+      params.append('dates', options.dateRange);
+    }
+    // Single date query
+    else if (options.date) {
+      params.append('dates', options.date);
+    }
+  }
+
+  // Append query string if params exist
+  const queryString = params.toString();
+  if (queryString) {
+    url += `?${queryString}`;
+  }
 
   try {
     const response = await fetch(url);
