@@ -2,6 +2,8 @@
  * Sport-specific helper functions for GameDetail component
  */
 
+import { Icon, Color } from '@raycast/api';
+
 /**
  * Returns period labels for linescore display based on sport type
  * @param sport - Sport type (basketball, football, hockey, baseball, soccer)
@@ -102,4 +104,137 @@ export function getSpreadLabel(sport: string): string {
   if (sport === 'hockey') return 'Puck Line';
   if (sport === 'baseball') return 'Run Line';
   return 'Spread';
+}
+
+/**
+ * Returns the Raycast icon for a given sport
+ * @param sport - Sport type (basketball, football, hockey, baseball, soccer)
+ * @returns Appropriate Raycast Icon
+ */
+export function getSportIcon(sport: string): Icon {
+  switch (sport) {
+    case 'basketball':
+      return Icon.Circle;
+    case 'football':
+      return Icon.CircleFilled;
+    case 'baseball':
+      return Icon.Dot;
+    case 'hockey':
+      return Icon.Circle;
+    case 'soccer':
+      return Icon.CircleProgress;
+    default:
+      return Icon.Circle;
+  }
+}
+
+/**
+ * Returns the status icon based on game state
+ * @param state - Game state ('pre' | 'in' | 'post')
+ * @returns Appropriate Raycast Icon
+ */
+export function getStatusIcon(state: 'pre' | 'in' | 'post'): Icon {
+  switch (state) {
+    case 'pre':
+      return Icon.Clock;
+    case 'in':
+      return Icon.CircleFilled;
+    case 'post':
+      return Icon.CheckCircle;
+    default:
+      return Icon.Clock;
+  }
+}
+
+/**
+ * Returns the status color based on game state
+ * @param state - Game state ('pre' | 'in' | 'post')
+ * @returns Appropriate Raycast Color
+ */
+export function getStatusColor(state: 'pre' | 'in' | 'post'): Color {
+  switch (state) {
+    case 'pre':
+      return Color.Orange;
+    case 'in':
+      return Color.Green;
+    case 'post':
+      return Color.Blue;
+    default:
+      return Color.SecondaryText;
+  }
+}
+
+/**
+ * Returns the display text for game status
+ * @param state - Game state ('pre' | 'in' | 'post')
+ * @param shortDetail - Short detail string from ESPN
+ * @returns Display text for status
+ */
+export function getStatusDisplayText(state: 'pre' | 'in' | 'post', shortDetail: string): string {
+  switch (state) {
+    case 'post':
+      return 'Final';
+    case 'in':
+      return shortDetail; // e.g., "4th 2:00"
+    case 'pre':
+      return shortDetail; // e.g., "Today at 8:00 PM"
+    default:
+      return shortDetail;
+  }
+}
+
+/**
+ * Returns the indices of priority columns for box score display
+ * Limits box score to 5 most important columns per sport
+ * @param sport - Sport type
+ * @param allLabels - All available column labels from API
+ * @returns Array of indices to show (max 5)
+ */
+export function getPriorityBoxScoreColumns(sport: string, allLabels: string[]): number[] {
+  // If fewer than 5 columns total, return all indices
+  if (allLabels.length <= 5) {
+    return allLabels.map((_, i) => i);
+  }
+
+  // Define priority column names per sport
+  const priorityColumns: { [key: string]: string[] } = {
+    basketball: ['MIN', 'PTS', 'REB', 'AST', 'FG%'],
+    football: ['C/ATT', 'YDS', 'TD', 'REC', 'TAR'],
+    baseball: ['AB', 'H', 'R', 'RBI', 'AVG'],
+    hockey: ['G', 'A', 'PTS', '+/-', 'SOG'],
+    soccer: ['G', 'A', 'SOG', 'FC', 'YC'],
+  };
+
+  const priorityLabels = priorityColumns[sport] || allLabels.slice(0, 5);
+
+  // Find indices of priority columns in allLabels
+  const indices: number[] = [];
+  for (const label of priorityLabels) {
+    const index = allLabels.indexOf(label);
+    if (index !== -1) {
+      indices.push(index);
+    }
+  }
+
+  // If we found fewer than 5 priority columns, fill with first available columns
+  if (indices.length < 5) {
+    for (let i = 0; i < allLabels.length && indices.length < 5; i++) {
+      if (!indices.includes(i)) {
+        indices.push(i);
+      }
+    }
+  }
+
+  return indices;
+}
+
+/**
+ * Constructs ESPN game URL
+ * @param sport - Sport type (unused, kept for consistency)
+ * @param league - League abbreviation
+ * @param gameId - Game ID from ESPN API
+ * @returns Full ESPN URL for the game
+ */
+export function buildEspnGameUrl(sport: string, league: string, gameId: string): string {
+  return `https://www.espn.com/${league}/game/_/gameId/${gameId}`;
 }
