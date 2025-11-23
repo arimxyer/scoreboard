@@ -5,7 +5,7 @@ import { getScoreboard, LEAGUES, ScoreboardOptions } from './api/espn';
 import GameListItem from './components/GameListItem';
 import { usePromise } from '@raycast/utils';
 import { format, getYear, addDays, subDays } from 'date-fns';
-import { NFLSeasonType, getWeekDates } from './utils/dateHelpers';
+import { NFLSeasonType, getWeekDates, getCurrentNFLWeek } from './utils/dateHelpers';
 import { parseSearchQuery, getSearchHints } from './utils/searchParser';
 import { Game, Competitor } from './types';
 
@@ -55,11 +55,7 @@ export default function Command() {
   }, [scoreboardOptionsKey]);
 
   // Fetch all leagues in parallel
-  const {
-    isLoading,
-    data: allLeaguesGames,
-    error,
-  } = usePromise(
+  const { isLoading, data: allLeaguesGames } = usePromise(
     async (options: ScoreboardOptions | undefined) => {
       try {
         const results = await Promise.all(
@@ -80,11 +76,6 @@ export default function Command() {
     },
     [scoreboardOptions],
   );
-
-  // Log any errors
-  if (error) {
-    console.error('usePromise error:', error);
-  }
 
   // Navigation callbacks
   const handlePreviousDate = () => {
@@ -223,21 +214,28 @@ export default function Command() {
       throttle
       searchBarAccessory={
         <React.Fragment>
-          {searchResult.type === 'none' ||
-          (searchResult.type === 'league' && searchResult.league?.includes('football')) ? (
-            // Football: Week dropdown
+          {searchResult.type === 'league' && searchResult.league === 'football/nfl' ? (
+            // NFL: Week dropdown with playoffs
             <List.Dropdown
               tooltip="Select Week"
               value={
                 dateMode === 'weekly' && selectedWeek
                   ? `${selectedWeek}-${selectedSeasonType}`
-                  : 'today'
+                  : 'this-week'
               }
               onChange={(value) => {
-                if (value === 'today') {
-                  setDateMode('daily');
-                  setSelectedDate(format(new Date(), 'yyyyMMdd'));
-                  setSelectedWeek(null);
+                if (value === 'this-week') {
+                  const currentWeek = getCurrentNFLWeek();
+                  if (currentWeek) {
+                    setSelectedWeek(currentWeek.week);
+                    setSelectedSeasonType(currentWeek.seasonType);
+                    setDateMode('weekly');
+                  } else {
+                    // Fallback to daily if no current week
+                    setDateMode('daily');
+                    setSelectedDate(format(new Date(), 'yyyyMMdd'));
+                    setSelectedWeek(null);
+                  }
                 } else {
                   const [week, seasonType] = value.split('-').map(Number);
                   setSelectedWeek(week);
@@ -246,7 +244,7 @@ export default function Command() {
                 }
               }}
             >
-              <List.Dropdown.Item title="Today's Games" value="today" />
+              <List.Dropdown.Item title="This Week" value="this-week" />
               <List.Dropdown.Section title="Regular Season">
                 {Array.from({ length: 18 }, (_, i) => (
                   <List.Dropdown.Item
@@ -261,6 +259,66 @@ export default function Command() {
                 <List.Dropdown.Item title="Divisional" value={`2-${NFLSeasonType.Postseason}`} />
                 <List.Dropdown.Item title="Conference" value={`3-${NFLSeasonType.Postseason}`} />
                 <List.Dropdown.Item title="Super Bowl" value={`4-${NFLSeasonType.Postseason}`} />
+              </List.Dropdown.Section>
+            </List.Dropdown>
+          ) : searchResult.type === 'league' &&
+            searchResult.league === 'football/college-football' ? (
+            // CFB: Week dropdown (regular season only)
+            <List.Dropdown
+              tooltip="Select Week"
+              value={
+                dateMode === 'weekly' && selectedWeek
+                  ? `${selectedWeek}-${NFLSeasonType.RegularSeason}`
+                  : 'this-week'
+              }
+              onChange={(value) => {
+                if (value === 'this-week') {
+                  const currentWeek = getCurrentNFLWeek();
+                  if (currentWeek) {
+                    setSelectedWeek(currentWeek.week);
+                    setSelectedSeasonType(NFLSeasonType.RegularSeason);
+                    setDateMode('weekly');
+                  } else {
+                    // Fallback to daily if no current week
+                    setDateMode('daily');
+                    setSelectedDate(format(new Date(), 'yyyyMMdd'));
+                    setSelectedWeek(null);
+                  }
+                } else {
+                  const [week] = value.split('-').map(Number);
+                  setSelectedWeek(week);
+                  setSelectedSeasonType(NFLSeasonType.RegularSeason);
+                  setDateMode('weekly');
+                }
+              }}
+            >
+              <List.Dropdown.Item title="This Week" value="this-week" />
+              <List.Dropdown.Section title="Regular Season">
+                {Array.from({ length: 15 }, (_, i) => (
+                  <List.Dropdown.Item
+                    key={`week-${i + 1}`}
+                    title={`Week ${i + 1}`}
+                    value={`${i + 1}-${NFLSeasonType.RegularSeason}`}
+                  />
+                ))}
+              </List.Dropdown.Section>
+              <List.Dropdown.Section title="Postseason">
+                <List.Dropdown.Item
+                  title="Bowl Games"
+                  value={`16-${NFLSeasonType.RegularSeason}`}
+                />
+                <List.Dropdown.Item
+                  title="CFP Quarterfinals"
+                  value={`17-${NFLSeasonType.RegularSeason}`}
+                />
+                <List.Dropdown.Item
+                  title="CFP Semifinals"
+                  value={`18-${NFLSeasonType.RegularSeason}`}
+                />
+                <List.Dropdown.Item
+                  title="CFP Championship"
+                  value={`19-${NFLSeasonType.RegularSeason}`}
+                />
               </List.Dropdown.Section>
             </List.Dropdown>
           ) : (

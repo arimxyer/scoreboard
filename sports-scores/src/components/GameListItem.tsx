@@ -54,7 +54,6 @@ export default function GameListItem({
   return (
     <List.Item
       title={title}
-      subtitle={game.shortName}
       accessories={[
         { text: broadcasts, icon: broadcasts ? Icon.Monitor : undefined },
         { text: { value: accessoryTitle, color: accessoryColor } },
