@@ -131,6 +131,18 @@ export interface BoxScore {
   }[];
 }
 
+export interface LeaderCategory {
+  name: string; // e.g., "points", "rebounds", "assists"
+  displayName: string; // e.g., "Points", "Rebounds", "Assists"
+  shortDisplayName?: string; // e.g., "PTS", "REB", "AST"
+  abbreviation?: string;
+  leaders: {
+    displayValue: string;
+    value?: number;
+    athlete?: { fullName: string; headshot?: { href: string } };
+  }[];
+}
+
 export interface GameSummary {
   header: {
     id: string;
@@ -141,10 +153,7 @@ export interface GameSummary {
   boxscore?: BoxScore;
   leaders?: {
     team: { id: string; abbreviation: string };
-    leaders: {
-      displayValue: string;
-      athlete: { fullName: string; headshot?: { href: string } };
-    }[];
+    leaders: LeaderCategory[];
   }[];
   pickcenter?: Pickcenter[];
   winProbability?: WinProbability[];
