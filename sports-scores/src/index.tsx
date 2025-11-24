@@ -1,19 +1,12 @@
 import { List } from '@raycast/api';
 import { useState, useMemo } from 'react';
 import React from 'react';
-import {
-  getScoreboard,
-  LEAGUES,
-  ScoreboardOptions,
-  getTeamByName,
-  getTeamSchedule,
-} from './api/espn';
+import { getScoreboard, LEAGUES, ScoreboardOptions } from './api/espn';
 import GameListItem from './components/GameListItem';
 import { usePromise } from '@raycast/utils';
 import { format, getYear, addDays, subDays } from 'date-fns';
 import { NFLSeasonType, getWeekDates, getCurrentNFLWeek } from './utils/dateHelpers';
 import { parseSearchQuery, getSearchHints } from './utils/searchParser';
-import { findMostRecentGame, findNextGame } from './utils/scheduleHelpers';
 import { Game, Competitor } from './types';
 
 export default function Command() {
@@ -180,70 +173,6 @@ export default function Command() {
 
     return leaguesData;
   }, [allLeaguesGames, searchResult]);
-
-  // Check if we need to fetch team schedule (when team search returns no games)
-  const shouldFetchTeamSchedule = useMemo(() => {
-    return Boolean(
-      (searchResult.type === 'team' || searchResult.type === 'combined') &&
-        gamesByLeague.length === 0 &&
-        searchResult.teamQuery,
-    );
-  }, [searchResult, gamesByLeague]);
-
-  // Fetch team schedule if needed
-  const { data: teamScheduleData } = usePromise(
-    async (shouldFetch: boolean, teamQuery: string, searchType: string) => {
-      if (!shouldFetch || !teamQuery) {
-        return null;
-      }
-
-      // Try to find team in each league
-      for (const league of LEAGUES) {
-        // For combined search, only search in the specific league
-        if (searchType === 'combined' && searchResult.league) {
-          const [sport, leagueName] = searchResult.league.split('/');
-          if (league.sport !== sport || league.league !== leagueName) {
-            continue;
-          }
-        }
-
-        const team = await getTeamByName(league.sport, league.league, teamQuery);
-        if (team) {
-          // Don't pass season parameter - let API return current active schedule
-          const schedule = await getTeamSchedule(league.sport, league.league, team.id);
-          return {
-            league,
-            schedule,
-            teamName: team.displayName,
-          };
-        }
-      }
-
-      return null;
-    },
-    [shouldFetchTeamSchedule, searchResult.teamQuery ?? '', searchResult.type],
-  );
-
-  // Extract recent and next games from team schedule
-  const teamRecentNext = useMemo(() => {
-    if (!teamScheduleData?.schedule) {
-      return null;
-    }
-
-    const recentGame = findMostRecentGame(teamScheduleData.schedule);
-    const nextGame = findNextGame(teamScheduleData.schedule);
-
-    if (!recentGame && !nextGame) {
-      return null;
-    }
-
-    return {
-      league: teamScheduleData.league,
-      teamName: teamScheduleData.teamName,
-      recentGame,
-      nextGame,
-    };
-  }, [teamScheduleData]);
 
   // Group games by day for football weekly view
   const gamesByDay = useMemo(() => {
@@ -438,36 +367,6 @@ export default function Command() {
       }
     >
       <List.EmptyView title="No games found" description={getSearchHints(searchText)} />
-
-      {/* Team Schedule View - Recent and Next games */}
-      {teamRecentNext && (
-        <List.Section title={`${teamRecentNext.teamName} - Recent & Upcoming`}>
-          {teamRecentNext.recentGame && (
-            <GameListItem
-              key={teamRecentNext.recentGame.id}
-              game={teamRecentNext.recentGame}
-              sport={teamRecentNext.league.sport}
-              league={teamRecentNext.league.league}
-              onPreviousDate={handlePreviousDate}
-              onNextDate={handleNextDate}
-              onPickDate={handlePickDate}
-              dateMode={dateMode}
-            />
-          )}
-          {teamRecentNext.nextGame && (
-            <GameListItem
-              key={teamRecentNext.nextGame.id}
-              game={teamRecentNext.nextGame}
-              sport={teamRecentNext.league.sport}
-              league={teamRecentNext.league.league}
-              onPreviousDate={handlePreviousDate}
-              onNextDate={handleNextDate}
-              onPickDate={handlePickDate}
-              dateMode={dateMode}
-            />
-          )}
-        </List.Section>
-      )}
 
       {/* Football Weekly View - Games grouped by day */}
       {Object.keys(gamesByDay).length > 0 &&
