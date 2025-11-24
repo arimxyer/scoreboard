@@ -5,7 +5,7 @@ import { getScoreboard, LEAGUES, ScoreboardOptions } from './api/espn';
 import GameListItem from './components/GameListItem';
 import { usePromise } from '@raycast/utils';
 import { format, getYear, addDays, subDays } from 'date-fns';
-import { NFLSeasonType, getWeekDates, getCurrentNFLWeek } from './utils/dateHelpers';
+import { NFLSeasonType, getWeekDates, getCurrentNFLWeek, getCurrentCFBWeek } from './utils/dateHelpers';
 import { parseSearchQuery, getSearchHints } from './utils/searchParser';
 import { Game, Competitor } from './types';
 
@@ -396,7 +396,7 @@ export default function Command() {
               }
               onChange={(value) => {
                 if (value === 'this-week') {
-                  const currentWeek = getCurrentNFLWeek();
+                  const currentWeek = getCurrentCFBWeek();
                   if (currentWeek) {
                     setSelectedWeek(currentWeek.week);
                     setSelectedSeasonType(NFLSeasonType.RegularSeason);

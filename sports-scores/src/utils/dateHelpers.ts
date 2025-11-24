@@ -184,6 +184,51 @@ export function getCurrentNFLWeek(): {
 }
 
 /**
+ * Calculates the current CFB week based on today's date
+ * CFB season starts earlier than NFL (late August vs early September)
+ */
+export function getCurrentCFBWeek(): {
+  week: number;
+  seasonType: NFLSeasonType;
+  season: number;
+} | null {
+  const now = new Date();
+  const year = getYear(now);
+  const month = now.getMonth(); // 0-11
+
+  // CFB season typically runs August (month 7) through January (month 0)
+  // If Jan-July, use previous year's season
+  const season = month < 7 ? year - 1 : year;
+
+  // CFB typically starts last Saturday of August
+  const augustFirst = new Date(season, 7, 1); // August 1
+  const daysInAugust = new Date(season, 8, 0).getDate(); // Days in August
+
+  // Find last Saturday of August
+  let seasonStart = new Date(season, 7, daysInAugust);
+  while (seasonStart.getDay() !== 6) {
+    // 6 = Saturday
+    seasonStart = subDays(seasonStart, 1);
+  }
+
+  // Calculate weeks since season start
+  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+  const weeksSinceStart = Math.floor((now.getTime() - seasonStart.getTime()) / msPerWeek);
+
+  // CFB regular season is weeks 1-15, plus postseason weeks 16-19
+  if (weeksSinceStart >= 0 && weeksSinceStart < 19) {
+    return {
+      week: weeksSinceStart + 1,
+      seasonType: NFLSeasonType.RegularSeason, // CFB uses same type for all weeks
+      season,
+    };
+  }
+
+  // Outside of season
+  return null;
+}
+
+/**
  * Gets date range for a given NFL week
  */
 export function getWeekDateRange(
