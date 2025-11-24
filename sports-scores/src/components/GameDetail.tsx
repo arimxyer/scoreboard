@@ -19,6 +19,7 @@ import {
   getTeamLogoImage,
   getPlayerHeadshotImage,
   getTeamLogoMarkdown,
+  getPlayerHeadshotMarkdown,
 } from '../utils/imageHelpers';
 import {
   formatPlayerStat,
@@ -81,7 +82,95 @@ export default function GameDetail({ game, sport, league }: Props) {
     markdown += `[**View full statistics on ESPN**](${buildEspnGameUrl(sport, league, game.id)})\n\n`;
   }
 
+  const isPreGame = game.status.type.state === 'pre';
   const broadcasts = competition.broadcasts?.map((b) => b.names.join(', ')).join(', ');
+
+  if (isPreGame && gameSummary) {
+    // --- LEADERS ---
+    if (gameSummary.leaders) {
+      markdown += `## Game Leaders\n\n`;
+
+      // Create a table for leaders
+      // We'll show top 3 leaders for each team side-by-side if possible, or stacked tables
+      // Stacked tables is safer for markdown rendering in Raycast
+
+      gameSummary.leaders.forEach((teamLeaders) => {
+        const team = teamLeaders.team.id === homeTeam.team.id ? homeTeam : awayTeam;
+        const logo = getTeamLogoMarkdown(team.team, 20);
+
+        markdown += `### ${logo} ${team.team.displayName}\n\n`;
+        markdown += `| | Player | Stat |\n`;
+        markdown += `| :---: | --- | :---: |\n`;
+
+        getTopItems(teamLeaders.leaders, 3).forEach((category) => {
+          const leader = category.leaders[0];
+          if (leader) {
+            const headshot = getPlayerHeadshotMarkdown(leader.athlete?.headshot?.href, leader.athlete?.fullName || 'Player', 30);
+            const name = leader.athlete?.fullName || 'Unknown';
+            const stat = `${leader.displayValue} ${category.shortDisplayName || category.displayName}`;
+
+            markdown += `| ${headshot} | **${name}** | ${stat} |\n`;
+          }
+        });
+        markdown += '\n';
+      });
+    }
+
+    // --- TEAM STATS ---
+    if (gameSummary.boxscore?.teams) {
+      const awayStats = gameSummary.boxscore.teams.find((t) => t.team.id === awayTeam.team.id)?.statistics;
+      const homeStats = gameSummary.boxscore.teams.find((t) => t.team.id === homeTeam.team.id)?.statistics;
+
+      if (awayStats && homeStats) {
+        markdown += `## Team Statistics\n\n`;
+        markdown += `| Stat | ${awayLogo}<br/>${awayTeam.team.abbreviation} | ${homeLogo}<br/>${homeTeam.team.abbreviation} |\n`;
+        markdown += `| --- | :---: | :---: |\n`;
+
+        getTopItems(homeStats, 6).forEach((stat) => {
+          const aStat = awayStats.find((s) => s.name === stat.name);
+          if (aStat) {
+            markdown += `| ${stat.label} | ${aStat.displayValue} | ${stat.displayValue} |\n`;
+          }
+        });
+        markdown += '\n';
+      }
+    }
+
+    // --- BETTING ---
+    if (gameSummary.pickcenter) {
+      const odds = formatBettingOdds(
+        gameSummary.pickcenter,
+        homeTeam.team.abbreviation,
+        awayTeam.team.abbreviation,
+      );
+      if (odds) {
+        markdown += `## Betting\n\n`;
+        markdown += `| | ${awayLogo}<br/>${awayTeam.team.abbreviation} | ${homeLogo}<br/>${homeTeam.team.abbreviation} |\n`;
+        markdown += `| --- | :---: | :---: |\n`;
+        markdown += `| **Spread** | ${odds.spread.away} | ${odds.spread.home} |\n`;
+        if (odds.moneyline) {
+          markdown += `| **Moneyline** | ${odds.moneyline.away} | ${odds.moneyline.home} |\n`;
+        }
+        markdown += `\n**Over/Under**: ${odds.overUnder}\n\n`;
+      }
+    }
+
+    // --- BROADCAST ---
+    if (broadcasts) {
+      markdown += `## Broadcast\n\n`;
+      markdown += `${broadcasts}\n\n`;
+    }
+
+    // --- VENUE ---
+    if (competition.venue) {
+      markdown += `## Venue\n\n`;
+      markdown += `${competition.venue.fullName}`;
+      if (competition.venue.address) {
+        markdown += ` - ${competition.venue.address.city}, ${competition.venue.address.state}`;
+      }
+      markdown += `\n\n`;
+    }
+  }
 
   return (
     <Detail
@@ -129,123 +218,127 @@ export default function GameDetail({ game, sport, league }: Props) {
 
           <Detail.Metadata.Separator />
 
-          {/* Game Leaders - stacked vertically by team */}
-          {gameSummary?.leaders && (
+          {!isPreGame && (
             <>
-              <Detail.Metadata.Label title="Game Leaders" text="" />
-              {gameSummary.leaders.map((teamLeaders) => {
-                const team = teamLeaders.team.id === homeTeam.team.id ? homeTeam : awayTeam;
+              {/* Game Leaders - stacked vertically by team */}
+              {gameSummary?.leaders && (
+                <>
+                  <Detail.Metadata.Label title="Game Leaders" text="" />
+                  {gameSummary.leaders.map((teamLeaders) => {
+                    const team = teamLeaders.team.id === homeTeam.team.id ? homeTeam : awayTeam;
 
-                return getTopItems(teamLeaders.leaders, 3).map((category) => {
-                  const leader = category.leaders[0];
+                    return getTopItems(teamLeaders.leaders, 3).map((category) => {
+                      const leader = category.leaders[0];
 
-                  return (
-                    <Detail.Metadata.Label
-                      key={`${team.team.id}-${category.name}`}
-                      title={`${category.displayName} - ${team.team.abbreviation}`}
-                      text={formatPlayerStat(leader?.athlete, leader?.displayValue || '0')}
-                      icon={getPlayerHeadshotImage(leader?.athlete?.headshot?.href)}
-                    />
-                  );
-                });
-              })}
-              <Detail.Metadata.Separator />
-            </>
-          )}
+                      return (
+                        <Detail.Metadata.Label
+                          key={`${team.team.id}-${category.name}`}
+                          title={`${category.displayName} - ${team.team.abbreviation}`}
+                          text={formatPlayerStat(leader?.athlete, leader?.displayValue || '0')}
+                          icon={getPlayerHeadshotImage(leader?.athlete?.headshot?.href)}
+                        />
+                      );
+                    });
+                  })}
+                  <Detail.Metadata.Separator />
+                </>
+              )}
 
-          {/* Team Statistics */}
-          {gameSummary?.boxscore?.teams && (
-            <>
-              <Detail.Metadata.Label title="Team Statistics" text="" />
-              {(() => {
-                const awayStats = gameSummary.boxscore.teams.find(
-                  (t) => t.team.id === awayTeam.team.id,
-                )?.statistics;
-                const homeStats = gameSummary.boxscore.teams.find(
-                  (t) => t.team.id === homeTeam.team.id,
-                )?.statistics;
+              {/* Team Statistics */}
+              {gameSummary?.boxscore?.teams && (
+                <>
+                  <Detail.Metadata.Label title="Team Statistics" text="" />
+                  {(() => {
+                    const awayStats = gameSummary.boxscore.teams.find(
+                      (t) => t.team.id === awayTeam.team.id,
+                    )?.statistics;
+                    const homeStats = gameSummary.boxscore.teams.find(
+                      (t) => t.team.id === homeTeam.team.id,
+                    )?.statistics;
 
-                if (!awayStats || !homeStats) return null;
+                    if (!awayStats || !homeStats) return null;
 
-                return getTopItems(homeStats, 6).flatMap((stat) => {
-                  const aStat = awayStats.find((s) => s.name === stat.name);
-                  if (!aStat) return [];
+                    return getTopItems(homeStats, 6).flatMap((stat) => {
+                      const aStat = awayStats.find((s) => s.name === stat.name);
+                      if (!aStat) return [];
 
-                  return [
-                    <Detail.Metadata.Label
-                      key={`${stat.name}-home`}
-                      title={`${stat.label} - ${homeTeam.team.abbreviation}`}
-                      text={stat.displayValue}
-                      icon={getTeamLogoImage(homeTeam.team)}
-                    />,
-                    <Detail.Metadata.Label
-                      key={`${stat.name}-away`}
-                      title={`${aStat.label} - ${awayTeam.team.abbreviation}`}
-                      text={aStat.displayValue}
-                      icon={getTeamLogoImage(awayTeam.team)}
-                    />,
-                  ];
-                });
-              })()}
-              <Detail.Metadata.Separator />
-            </>
-          )}
+                      return [
+                        <Detail.Metadata.Label
+                          key={`${stat.name}-home`}
+                          title={`${stat.label} - ${homeTeam.team.abbreviation}`}
+                          text={stat.displayValue}
+                          icon={getTeamLogoImage(homeTeam.team)}
+                        />,
+                        <Detail.Metadata.Label
+                          key={`${stat.name}-away`}
+                          title={`${aStat.label} - ${awayTeam.team.abbreviation}`}
+                          text={aStat.displayValue}
+                          icon={getTeamLogoImage(awayTeam.team)}
+                        />,
+                      ];
+                    });
+                  })()}
+                  <Detail.Metadata.Separator />
+                </>
+              )}
 
-          {/* Betting */}
-          {gameSummary?.pickcenter && (
-            <>
-              <Detail.Metadata.Label title="Betting" text="" />
-              {(() => {
-                const odds = formatBettingOdds(
-                  gameSummary.pickcenter,
-                  homeTeam.team.abbreviation,
-                  awayTeam.team.abbreviation,
-                );
-                if (!odds) return null;
+              {/* Betting */}
+              {gameSummary?.pickcenter && (
+                <>
+                  <Detail.Metadata.Label title="Betting" text="" />
+                  {(() => {
+                    const odds = formatBettingOdds(
+                      gameSummary.pickcenter,
+                      homeTeam.team.abbreviation,
+                      awayTeam.team.abbreviation,
+                    );
+                    if (!odds) return null;
 
-                return (
-                  <>
-                    <Detail.Metadata.Label
-                      title={`${getSpreadLabel(sport)} - ${homeTeam.team.abbreviation}`}
-                      text={odds.spread.home}
-                      icon={getTeamLogoImage(homeTeam.team)}
-                    />
-                    <Detail.Metadata.Label
-                      title={`${getSpreadLabel(sport)} - ${awayTeam.team.abbreviation}`}
-                      text={odds.spread.away}
-                      icon={getTeamLogoImage(awayTeam.team)}
-                    />
-                    {odds.moneyline && (
+                    return (
                       <>
                         <Detail.Metadata.Label
-                          title={`Moneyline - ${homeTeam.team.abbreviation}`}
-                          text={odds.moneyline.home}
+                          title={`${getSpreadLabel(sport)} - ${homeTeam.team.abbreviation}`}
+                          text={odds.spread.home}
                           icon={getTeamLogoImage(homeTeam.team)}
                         />
                         <Detail.Metadata.Label
-                          title={`Moneyline - ${awayTeam.team.abbreviation}`}
-                          text={odds.moneyline.away}
+                          title={`${getSpreadLabel(sport)} - ${awayTeam.team.abbreviation}`}
+                          text={odds.spread.away}
                           icon={getTeamLogoImage(awayTeam.team)}
                         />
+                        {odds.moneyline && (
+                          <>
+                            <Detail.Metadata.Label
+                              title={`Moneyline - ${homeTeam.team.abbreviation}`}
+                              text={odds.moneyline.home}
+                              icon={getTeamLogoImage(homeTeam.team)}
+                            />
+                            <Detail.Metadata.Label
+                              title={`Moneyline - ${awayTeam.team.abbreviation}`}
+                              text={odds.moneyline.away}
+                              icon={getTeamLogoImage(awayTeam.team)}
+                            />
+                          </>
+                        )}
+                        <Detail.Metadata.Label title="Over/Under" text={odds.overUnder} />
                       </>
-                    )}
-                    <Detail.Metadata.Label title="Over/Under" text={odds.overUnder} />
-                  </>
-                );
-              })()}
-              <Detail.Metadata.Separator />
+                    );
+                  })()}
+                  <Detail.Metadata.Separator />
+                </>
+              )}
+
+              {/* Broadcast */}
+              {broadcasts && <Detail.Metadata.Label title="Broadcast" text={broadcasts} />}
+
+              {/* Venue */}
+              {competition.venue && (
+                <Detail.Metadata.Label
+                  title="Venue"
+                  text={`${competition.venue.fullName}${competition.venue.address ? ` - ${competition.venue.address.city}, ${competition.venue.address.state}` : ''}`}
+                />
+              )}
             </>
-          )}
-
-          {/* Broadcast */}
-          {broadcasts && <Detail.Metadata.Label title="Broadcast" text={broadcasts} />}
-
-          {/* Venue */}
-          {competition.venue && (
-            <Detail.Metadata.Label
-              title="Venue"
-              text={`${competition.venue.fullName}${competition.venue.address ? ` - ${competition.venue.address.city}, ${competition.venue.address.state}` : ''}`}
-            />
           )}
         </Detail.Metadata>
       }
