@@ -201,7 +201,6 @@ export function getCurrentCFBWeek(): {
   const season = month < 7 ? year - 1 : year;
 
   // CFB typically starts last Saturday of August
-  const augustFirst = new Date(season, 7, 1); // August 1
   const daysInAugust = new Date(season, 8, 0).getDate(); // Days in August
 
   // Find last Saturday of August

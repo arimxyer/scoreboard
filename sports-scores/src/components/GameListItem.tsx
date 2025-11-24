@@ -2,26 +2,39 @@ import { List, Icon, Color, ActionPanel, Action, useNavigation } from '@raycast/
 import { Game } from '../types';
 import { format } from 'date-fns';
 import GameDetail from './GameDetail';
+import NavigationActions from './NavigationActions';
 import React from 'react';
 
 interface Props {
   game: Game;
   sport: string;
   league: string;
-  onPreviousDate?: () => void;
-  onNextDate?: () => void;
-  onPickDate?: (date: Date | null) => void;
+  searchLeague?: string;
   dateMode?: 'daily' | 'weekly';
+  selectedWeek?: number | null;
+  selectedSeasonType?: number;
+  onPreviousDate: () => void;
+  onNextDate: () => void;
+  onPickDate: (date: Date | null) => void;
+  onCurrentPeriod: () => void;
+  onJumpToNFLWeek?: (week: number, seasonType: number) => void;
+  onJumpToCFBWeek?: (week: number) => void;
 }
 
 export default function GameListItem({
   game,
   sport,
   league,
+  searchLeague,
+  dateMode = 'daily',
+  selectedWeek,
+  selectedSeasonType,
   onPreviousDate,
   onNextDate,
   onPickDate,
-  dateMode = 'daily',
+  onCurrentPeriod,
+  onJumpToNFLWeek,
+  onJumpToCFBWeek,
 }: Props) {
   const { push } = useNavigation();
   const competition = game.competitions[0];
@@ -66,31 +79,18 @@ export default function GameListItem({
             onAction={() => push(<GameDetail game={game} sport={sport} league={league} />)}
           />
 
-          <ActionPanel.Section title="Navigation">
-            {onPreviousDate && (
-              <Action
-                title={dateMode === 'weekly' ? 'Previous Week' : 'Previous Day'}
-                icon={Icon.ChevronLeft}
-                shortcut={{ modifiers: ['cmd'], key: '[' }}
-                onAction={onPreviousDate}
-              />
-            )}
-            {onNextDate && (
-              <Action
-                title={dateMode === 'weekly' ? 'Next Week' : 'Next Day'}
-                icon={Icon.ChevronRight}
-                shortcut={{ modifiers: ['cmd'], key: ']' }}
-                onAction={onNextDate}
-              />
-            )}
-            {onPickDate && (
-              <Action.PickDate
-                title="Pick Specific Date"
-                icon={Icon.Calendar}
-                onChange={onPickDate}
-              />
-            )}
-          </ActionPanel.Section>
+          <NavigationActions
+            dateMode={dateMode}
+            searchLeague={searchLeague}
+            selectedWeek={selectedWeek}
+            selectedSeasonType={selectedSeasonType}
+            onPreviousDate={onPreviousDate}
+            onNextDate={onNextDate}
+            onPickDate={onPickDate}
+            onCurrentPeriod={onCurrentPeriod}
+            onJumpToNFLWeek={onJumpToNFLWeek}
+            onJumpToCFBWeek={onJumpToCFBWeek}
+          />
         </ActionPanel>
       }
     />

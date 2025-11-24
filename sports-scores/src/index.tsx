@@ -1,11 +1,12 @@
-import { List } from '@raycast/api';
+import { List, ActionPanel } from '@raycast/api';
 import { useState, useMemo } from 'react';
 import React from 'react';
 import { getScoreboard, LEAGUES, ScoreboardOptions } from './api/espn';
 import GameListItem from './components/GameListItem';
+import NavigationActions from './components/NavigationActions';
 import { usePromise } from '@raycast/utils';
 import { format, getYear, addDays, subDays } from 'date-fns';
-import { NFLSeasonType, getWeekDates, getCurrentNFLWeek, getCurrentCFBWeek } from './utils/dateHelpers';
+import { NFLSeasonType, getCurrentNFLWeek, getCurrentCFBWeek } from './utils/dateHelpers';
 import { parseSearchQuery, getSearchHints } from './utils/searchParser';
 import { Game, Competitor } from './types';
 
@@ -130,6 +131,53 @@ export default function Command() {
     }
   };
 
+  const handleCurrentPeriod = () => {
+    if (dateMode === 'weekly') {
+      const isNFL = searchResult.league === 'football/nfl';
+      const isCFB = searchResult.league === 'football/college-football';
+
+      if (isNFL) {
+        const currentWeek = getCurrentNFLWeek();
+        if (currentWeek) {
+          setSelectedWeek(currentWeek.week);
+          setSelectedSeasonType(currentWeek.seasonType);
+          setDateMode('weekly');
+        } else {
+          setSelectedDate(format(new Date(), 'yyyyMMdd'));
+          setDateMode('daily');
+          setSelectedWeek(null);
+        }
+      } else if (isCFB) {
+        const currentWeek = getCurrentCFBWeek();
+        if (currentWeek) {
+          setSelectedWeek(currentWeek.week);
+          setSelectedSeasonType(NFLSeasonType.RegularSeason);
+          setDateMode('weekly');
+        } else {
+          setSelectedDate(format(new Date(), 'yyyyMMdd'));
+          setDateMode('daily');
+          setSelectedWeek(null);
+        }
+      }
+    } else {
+      setSelectedDate(format(new Date(), 'yyyyMMdd'));
+      setDateMode('daily');
+      setSelectedWeek(null);
+    }
+  };
+
+  const handleJumpToNFLWeek = (week: number, seasonType: number) => {
+    setSelectedWeek(week);
+    setSelectedSeasonType(seasonType);
+    setDateMode('weekly');
+  };
+
+  const handleJumpToCFBWeek = (week: number) => {
+    setSelectedWeek(week);
+    setSelectedSeasonType(NFLSeasonType.RegularSeason);
+    setDateMode('weekly');
+  };
+
   // Group and filter games by league
   const gamesByLeague = useMemo(() => {
     if (!allLeaguesGames) return [];
@@ -234,7 +282,7 @@ export default function Command() {
       const allGames: { game: Game; league: (typeof LEAGUES)[0] }[] = [];
       let resultIndex = 0;
       for (const league of leaguesToSearch) {
-        for (const date of allDates) {
+        for (let i = 0; i < allDates.length; i++) {
           const games = results[resultIndex++];
           for (const game of games) {
             const hasTeam = game.competitions[0].competitors.some(
@@ -335,164 +383,33 @@ export default function Command() {
       onSearchTextChange={setSearchText}
       searchBarPlaceholder="Search leagues or teams (e.g., 'NBA', 'Lakers', 'nba:lakers')"
       throttle
-      searchBarAccessory={
-        <React.Fragment>
-          {searchResult.type === 'league' && searchResult.league === 'football/nfl' ? (
-            // NFL: Week dropdown with playoffs
-            <List.Dropdown
-              key={`nfl-week-${selectedWeek}-${selectedSeasonType}-${dateMode}`}
-              tooltip="Select Week"
-              value={
-                dateMode === 'weekly' && selectedWeek
-                  ? `${selectedWeek}-${selectedSeasonType}`
-                  : 'this-week'
-              }
-              onChange={(value) => {
-                if (value === 'this-week') {
-                  const currentWeek = getCurrentNFLWeek();
-                  if (currentWeek) {
-                    setSelectedWeek(currentWeek.week);
-                    setSelectedSeasonType(currentWeek.seasonType);
-                    setDateMode('weekly');
-                  } else {
-                    // Fallback to daily if no current week
-                    setDateMode('daily');
-                    setSelectedDate(format(new Date(), 'yyyyMMdd'));
-                    setSelectedWeek(null);
-                  }
-                } else {
-                  const [week, seasonType] = value.split('-').map(Number);
-                  setSelectedWeek(week);
-                  setSelectedSeasonType(seasonType);
-                  setDateMode('weekly');
-                }
-              }}
-            >
-              <List.Dropdown.Item title="This Week" value="this-week" />
-              <List.Dropdown.Section title="Regular Season">
-                {Array.from({ length: 18 }, (_, i) => (
-                  <List.Dropdown.Item
-                    key={`week-${i + 1}`}
-                    title={`Week ${i + 1}`}
-                    value={`${i + 1}-${NFLSeasonType.RegularSeason}`}
-                  />
-                ))}
-              </List.Dropdown.Section>
-              <List.Dropdown.Section title="Postseason">
-                <List.Dropdown.Item title="Wild Card" value={`1-${NFLSeasonType.Postseason}`} />
-                <List.Dropdown.Item title="Divisional" value={`2-${NFLSeasonType.Postseason}`} />
-                <List.Dropdown.Item title="Conference" value={`3-${NFLSeasonType.Postseason}`} />
-                <List.Dropdown.Item title="Super Bowl" value={`4-${NFLSeasonType.Postseason}`} />
-              </List.Dropdown.Section>
-            </List.Dropdown>
-          ) : searchResult.type === 'league' &&
-            searchResult.league === 'football/college-football' ? (
-            // CFB: Week dropdown (regular season only)
-            <List.Dropdown
-              key={`cfb-week-${selectedWeek}-${dateMode}`}
-              tooltip="Select Week"
-              value={
-                dateMode === 'weekly' && selectedWeek
-                  ? `${selectedWeek}-${NFLSeasonType.RegularSeason}`
-                  : 'this-week'
-              }
-              onChange={(value) => {
-                if (value === 'this-week') {
-                  const currentWeek = getCurrentCFBWeek();
-                  if (currentWeek) {
-                    setSelectedWeek(currentWeek.week);
-                    setSelectedSeasonType(NFLSeasonType.RegularSeason);
-                    setDateMode('weekly');
-                  } else {
-                    // Fallback to daily if no current week
-                    setDateMode('daily');
-                    setSelectedDate(format(new Date(), 'yyyyMMdd'));
-                    setSelectedWeek(null);
-                  }
-                } else {
-                  const [week] = value.split('-').map(Number);
-                  setSelectedWeek(week);
-                  setSelectedSeasonType(NFLSeasonType.RegularSeason);
-                  setDateMode('weekly');
-                }
-              }}
-            >
-              <List.Dropdown.Item title="This Week" value="this-week" />
-              <List.Dropdown.Section title="Regular Season">
-                {Array.from({ length: 15 }, (_, i) => (
-                  <List.Dropdown.Item
-                    key={`week-${i + 1}`}
-                    title={`Week ${i + 1}`}
-                    value={`${i + 1}-${NFLSeasonType.RegularSeason}`}
-                  />
-                ))}
-              </List.Dropdown.Section>
-              <List.Dropdown.Section title="Postseason">
-                <List.Dropdown.Item
-                  title="Bowl Games"
-                  value={`16-${NFLSeasonType.RegularSeason}`}
-                />
-                <List.Dropdown.Item
-                  title="CFP Quarterfinals"
-                  value={`17-${NFLSeasonType.RegularSeason}`}
-                />
-                <List.Dropdown.Item
-                  title="CFP Semifinals"
-                  value={`18-${NFLSeasonType.RegularSeason}`}
-                />
-                <List.Dropdown.Item
-                  title="CFP Championship"
-                  value={`19-${NFLSeasonType.RegularSeason}`}
-                />
-              </List.Dropdown.Section>
-            </List.Dropdown>
-          ) : (
-            // Other Sports: Date dropdown
-            <List.Dropdown
-              key={`date-${selectedDate}`}
-              tooltip="Select Date"
-              value={selectedDate}
-              onChange={(value) => {
-                setSelectedDate(value);
-                setDateMode('daily');
-                setSelectedWeek(null);
-              }}
-            >
-              <List.Dropdown.Section title="Quick Dates">
-                <List.Dropdown.Item title="Today" value={format(new Date(), 'yyyyMMdd')} />
-                <List.Dropdown.Item
-                  title="Yesterday"
-                  value={format(subDays(new Date(), 1), 'yyyyMMdd')}
-                />
-                <List.Dropdown.Item
-                  title="Tomorrow"
-                  value={format(addDays(new Date(), 1), 'yyyyMMdd')}
-                />
-              </List.Dropdown.Section>
-              <List.Dropdown.Section title="This Week">
-                {getWeekDates(new Date())
-                  .filter((date) => {
-                    const dateStr = format(date, 'yyyyMMdd');
-                    const today = format(new Date(), 'yyyyMMdd');
-                    const yesterday = format(subDays(new Date(), 1), 'yyyyMMdd');
-                    const tomorrow = format(addDays(new Date(), 1), 'yyyyMMdd');
-                    // Exclude dates already shown in Quick Dates
-                    return dateStr !== today && dateStr !== yesterday && dateStr !== tomorrow;
-                  })
-                  .map((date) => (
-                    <List.Dropdown.Item
-                      key={format(date, 'yyyyMMdd')}
-                      title={format(date, 'EEEE M/d')}
-                      value={format(date, 'yyyyMMdd')}
-                    />
-                  ))}
-              </List.Dropdown.Section>
-            </List.Dropdown>
-          )}
-        </React.Fragment>
-      }
     >
-      <List.EmptyView title="No games found" description={getSearchHints(searchText)} />
+      <List.EmptyView
+        title="No games found"
+        description={getSearchHints(searchText)}
+        actions={
+          <ActionPanel>
+            <NavigationActions
+              dateMode={dateMode}
+              searchLeague={searchResult.league}
+              selectedWeek={selectedWeek}
+              selectedSeasonType={selectedSeasonType}
+              onPreviousDate={handlePreviousDate}
+              onNextDate={handleNextDate}
+              onPickDate={handlePickDate}
+              onCurrentPeriod={handleCurrentPeriod}
+              onJumpToNFLWeek={
+                searchResult.league === 'football/nfl' ? handleJumpToNFLWeek : undefined
+              }
+              onJumpToCFBWeek={
+                searchResult.league === 'football/college-football'
+                  ? handleJumpToCFBWeek
+                  : undefined
+              }
+            />
+          </ActionPanel>
+        }
+      />
 
       {/* Team Schedule View - Recent and Next games */}
       {teamScheduleData && (
@@ -503,10 +420,22 @@ export default function Command() {
               game={teamScheduleData.recentGame.game}
               sport={teamScheduleData.recentGame.league.sport}
               league={teamScheduleData.recentGame.league.league}
+              searchLeague={searchResult.league}
+              dateMode={dateMode}
+              selectedWeek={selectedWeek}
+              selectedSeasonType={selectedSeasonType}
               onPreviousDate={handlePreviousDate}
               onNextDate={handleNextDate}
               onPickDate={handlePickDate}
-              dateMode={dateMode}
+              onCurrentPeriod={handleCurrentPeriod}
+              onJumpToNFLWeek={
+                searchResult.league === 'football/nfl' ? handleJumpToNFLWeek : undefined
+              }
+              onJumpToCFBWeek={
+                searchResult.league === 'football/college-football'
+                  ? handleJumpToCFBWeek
+                  : undefined
+              }
             />
           )}
           {teamScheduleData.nextGame && (
@@ -515,10 +444,22 @@ export default function Command() {
               game={teamScheduleData.nextGame.game}
               sport={teamScheduleData.nextGame.league.sport}
               league={teamScheduleData.nextGame.league.league}
+              searchLeague={searchResult.league}
+              dateMode={dateMode}
+              selectedWeek={selectedWeek}
+              selectedSeasonType={selectedSeasonType}
               onPreviousDate={handlePreviousDate}
               onNextDate={handleNextDate}
               onPickDate={handlePickDate}
-              dateMode={dateMode}
+              onCurrentPeriod={handleCurrentPeriod}
+              onJumpToNFLWeek={
+                searchResult.league === 'football/nfl' ? handleJumpToNFLWeek : undefined
+              }
+              onJumpToCFBWeek={
+                searchResult.league === 'football/college-football'
+                  ? handleJumpToCFBWeek
+                  : undefined
+              }
             />
           )}
         </List.Section>
@@ -543,10 +484,22 @@ export default function Command() {
                   game={game}
                   sport={footballLeague.sport}
                   league={footballLeague.league}
+                  searchLeague={searchResult.league}
+                  dateMode={dateMode}
+                  selectedWeek={selectedWeek}
+                  selectedSeasonType={selectedSeasonType}
                   onPreviousDate={handlePreviousDate}
                   onNextDate={handleNextDate}
                   onPickDate={handlePickDate}
-                  dateMode={dateMode}
+                  onCurrentPeriod={handleCurrentPeriod}
+                  onJumpToNFLWeek={
+                    searchResult.league === 'football/nfl' ? handleJumpToNFLWeek : undefined
+                  }
+                  onJumpToCFBWeek={
+                    searchResult.league === 'football/college-football'
+                      ? handleJumpToCFBWeek
+                      : undefined
+                  }
                 />
               ))}
             </List.Section>
@@ -567,10 +520,22 @@ export default function Command() {
                 game={game}
                 sport={league.sport}
                 league={league.league}
+                searchLeague={searchResult.league}
+                dateMode={dateMode}
+                selectedWeek={selectedWeek}
+                selectedSeasonType={selectedSeasonType}
                 onPreviousDate={handlePreviousDate}
                 onNextDate={handleNextDate}
                 onPickDate={handlePickDate}
-                dateMode={dateMode}
+                onCurrentPeriod={handleCurrentPeriod}
+                onJumpToNFLWeek={
+                  searchResult.league === 'football/nfl' ? handleJumpToNFLWeek : undefined
+                }
+                onJumpToCFBWeek={
+                  searchResult.league === 'football/college-football'
+                    ? handleJumpToCFBWeek
+                    : undefined
+                }
               />
             ))}
           </List.Section>
