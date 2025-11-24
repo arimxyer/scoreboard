@@ -105,7 +105,11 @@ export default function GameDetail({ game, sport, league }: Props) {
         getTopItems(teamLeaders.leaders, 3).forEach((category) => {
           const leader = category.leaders[0];
           if (leader) {
-            const headshot = getPlayerHeadshotMarkdown(leader.athlete?.headshot?.href, leader.athlete?.fullName || 'Player', 30);
+            const headshot = getPlayerHeadshotMarkdown(
+              leader.athlete?.headshot?.href,
+              leader.athlete?.fullName || 'Player',
+              30,
+            );
             const name = leader.athlete?.fullName || 'Unknown';
             const stat = `${leader.displayValue} ${category.shortDisplayName || category.displayName}`;
 
@@ -118,8 +122,12 @@ export default function GameDetail({ game, sport, league }: Props) {
 
     // --- TEAM STATS ---
     if (gameSummary.boxscore?.teams) {
-      const awayStats = gameSummary.boxscore.teams.find((t) => t.team.id === awayTeam.team.id)?.statistics;
-      const homeStats = gameSummary.boxscore.teams.find((t) => t.team.id === homeTeam.team.id)?.statistics;
+      const awayStats = gameSummary.boxscore.teams.find(
+        (t) => t.team.id === awayTeam.team.id,
+      )?.statistics;
+      const homeStats = gameSummary.boxscore.teams.find(
+        (t) => t.team.id === homeTeam.team.id,
+      )?.statistics;
 
       if (awayStats && homeStats) {
         markdown += `## Team Statistics\n\n`;
