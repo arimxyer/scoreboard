@@ -340,6 +340,7 @@ export default function Command() {
           {searchResult.type === 'league' && searchResult.league === 'football/nfl' ? (
             // NFL: Week dropdown with playoffs
             <List.Dropdown
+              key={`nfl-week-${selectedWeek}-${selectedSeasonType}-${dateMode}`}
               tooltip="Select Week"
               value={
                 dateMode === 'weekly' && selectedWeek
@@ -388,6 +389,7 @@ export default function Command() {
             searchResult.league === 'football/college-football' ? (
             // CFB: Week dropdown (regular season only)
             <List.Dropdown
+              key={`cfb-week-${selectedWeek}-${dateMode}`}
               tooltip="Select Week"
               value={
                 dateMode === 'weekly' && selectedWeek
@@ -447,6 +449,7 @@ export default function Command() {
           ) : (
             // Other Sports: Date dropdown
             <List.Dropdown
+              key={`date-${selectedDate}`}
               tooltip="Select Date"
               value={selectedDate}
               onChange={(value) => {
