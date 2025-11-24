@@ -174,6 +174,118 @@ export default function Command() {
     return leaguesData;
   }, [allLeaguesGames, searchResult]);
 
+  // Check if we need to fetch team schedule (when team search returns no games)
+  const shouldFetchTeamSchedule = useMemo(() => {
+    return Boolean(
+      (searchResult.type === 'team' || searchResult.type === 'combined') &&
+        gamesByLeague.length === 0 &&
+        searchResult.teamQuery,
+    );
+  }, [searchResult, gamesByLeague]);
+
+  // Fetch team schedule using scoreboard API with date ranges
+  const { data: teamScheduleData } = usePromise(
+    async (shouldFetch: boolean, teamQuery: string, searchType: string) => {
+      if (!shouldFetch || !teamQuery) {
+        return null;
+      }
+
+      // Determine which leagues to search
+      let leaguesToSearch = LEAGUES;
+      if (searchType === 'combined' && searchResult.league) {
+        const [sport, leagueName] = searchResult.league.split('/');
+        leaguesToSearch = LEAGUES.filter((l) => l.sport === sport && l.league === leagueName);
+      }
+
+      // Fetch recent games (last 14 days)
+      const recentDates: string[] = [];
+      for (let i = 1; i <= 14; i++) {
+        const date = subDays(new Date(), i);
+        recentDates.push(format(date, 'yyyyMMdd'));
+      }
+
+      // Fetch upcoming games (next 14 days)
+      const upcomingDates: string[] = [];
+      for (let i = 1; i <= 14; i++) {
+        const date = addDays(new Date(), i);
+        upcomingDates.push(format(date, 'yyyyMMdd'));
+      }
+
+      // Fetch all scoreboards in parallel
+      const allDates = [...recentDates, ...upcomingDates];
+      const results = await Promise.all(
+        leaguesToSearch.flatMap((league) =>
+          allDates.map((date) => getScoreboard(league.sport, league.league, undefined, { date })),
+        ),
+      );
+
+      // Flatten results and filter for the team
+      const allGames: { game: Game; league: (typeof LEAGUES)[0] }[] = [];
+      let resultIndex = 0;
+      for (const league of leaguesToSearch) {
+        for (const date of allDates) {
+          const games = results[resultIndex++];
+          for (const game of games) {
+            const hasTeam = game.competitions[0].competitors.some(
+              (comp: Competitor) =>
+                comp.team.displayName.toLowerCase().includes(teamQuery.toLowerCase()) ||
+                comp.team.abbreviation.toLowerCase() === teamQuery.toLowerCase(),
+            );
+            if (hasTeam) {
+              allGames.push({ game, league });
+            }
+          }
+        }
+      }
+
+      if (allGames.length === 0) return null;
+
+      // Find most recent completed game
+      const now = new Date();
+      const completedGames = allGames.filter(({ game }) => {
+        const gameDate = new Date(game.date);
+        return gameDate < now && game.status.type.state === 'post';
+      });
+      completedGames.sort(
+        (a, b) => new Date(b.game.date).getTime() - new Date(a.game.date).getTime(),
+      );
+      const recentGame = completedGames[0] || null;
+
+      // Find next upcoming game
+      const upcomingGames = allGames.filter(({ game }) => {
+        const gameDate = new Date(game.date);
+        return gameDate >= now;
+      });
+      upcomingGames.sort(
+        (a, b) => new Date(a.game.date).getTime() - new Date(b.game.date).getTime(),
+      );
+      const nextGame = upcomingGames[0] || null;
+
+      if (!recentGame && !nextGame) return null;
+
+      // Extract team name from one of the games
+      const teamName =
+        recentGame?.game.competitions[0].competitors.find(
+          (comp: Competitor) =>
+            comp.team.displayName.toLowerCase().includes(teamQuery.toLowerCase()) ||
+            comp.team.abbreviation.toLowerCase() === teamQuery.toLowerCase(),
+        )?.team.displayName ||
+        nextGame?.game.competitions[0].competitors.find(
+          (comp: Competitor) =>
+            comp.team.displayName.toLowerCase().includes(teamQuery.toLowerCase()) ||
+            comp.team.abbreviation.toLowerCase() === teamQuery.toLowerCase(),
+        )?.team.displayName ||
+        teamQuery;
+
+      return {
+        recentGame,
+        nextGame,
+        teamName,
+      };
+    },
+    [shouldFetchTeamSchedule, searchResult.teamQuery ?? '', searchResult.type],
+  );
+
   // Group games by day for football weekly view
   const gamesByDay = useMemo(() => {
     // Weekly view - group football games by day
@@ -367,6 +479,36 @@ export default function Command() {
       }
     >
       <List.EmptyView title="No games found" description={getSearchHints(searchText)} />
+
+      {/* Team Schedule View - Recent and Next games */}
+      {teamScheduleData && (
+        <List.Section title={`${teamScheduleData.teamName} - Recent & Upcoming`}>
+          {teamScheduleData.recentGame && (
+            <GameListItem
+              key={teamScheduleData.recentGame.game.id}
+              game={teamScheduleData.recentGame.game}
+              sport={teamScheduleData.recentGame.league.sport}
+              league={teamScheduleData.recentGame.league.league}
+              onPreviousDate={handlePreviousDate}
+              onNextDate={handleNextDate}
+              onPickDate={handlePickDate}
+              dateMode={dateMode}
+            />
+          )}
+          {teamScheduleData.nextGame && (
+            <GameListItem
+              key={teamScheduleData.nextGame.game.id}
+              game={teamScheduleData.nextGame.game}
+              sport={teamScheduleData.nextGame.league.sport}
+              league={teamScheduleData.nextGame.league.league}
+              onPreviousDate={handlePreviousDate}
+              onNextDate={handleNextDate}
+              onPickDate={handlePickDate}
+              dateMode={dateMode}
+            />
+          )}
+        </List.Section>
+      )}
 
       {/* Football Weekly View - Games grouped by day */}
       {Object.keys(gamesByDay).length > 0 &&
