@@ -2,15 +2,40 @@ import { List, Icon, Color, ActionPanel, Action, useNavigation } from '@raycast/
 import { Game } from '../types';
 import { format } from 'date-fns';
 import GameDetail from './GameDetail';
+import NavigationActions from './NavigationActions';
 import React from 'react';
 
 interface Props {
   game: Game;
   sport: string;
   league: string;
+  searchLeague?: string;
+  dateMode?: 'daily' | 'weekly';
+  selectedWeek?: number | null;
+  selectedSeasonType?: number;
+  onPreviousDate: () => void;
+  onNextDate: () => void;
+  onPickDate: (date: Date | null) => void;
+  onCurrentPeriod: () => void;
+  onJumpToNFLWeek?: (week: number, seasonType: number) => void;
+  onJumpToCFBWeek?: (week: number) => void;
 }
 
-export default function GameListItem({ game, sport, league }: Props) {
+export default function GameListItem({
+  game,
+  sport,
+  league,
+  searchLeague,
+  dateMode = 'daily',
+  selectedWeek,
+  selectedSeasonType,
+  onPreviousDate,
+  onNextDate,
+  onPickDate,
+  onCurrentPeriod,
+  onJumpToNFLWeek,
+  onJumpToCFBWeek,
+}: Props) {
   const { push } = useNavigation();
   const competition = game.competitions[0];
   const homeTeam = competition.competitors.find((c) => c.homeAway === 'home');
@@ -42,7 +67,6 @@ export default function GameListItem({ game, sport, league }: Props) {
   return (
     <List.Item
       title={title}
-      subtitle={game.shortName}
       accessories={[
         { text: broadcasts, icon: broadcasts ? Icon.Monitor : undefined },
         { text: { value: accessoryTitle, color: accessoryColor } },
@@ -53,6 +77,19 @@ export default function GameListItem({ game, sport, league }: Props) {
             title="Show Details"
             icon={Icon.Sidebar}
             onAction={() => push(<GameDetail game={game} sport={sport} league={league} />)}
+          />
+
+          <NavigationActions
+            dateMode={dateMode}
+            searchLeague={searchLeague}
+            selectedWeek={selectedWeek}
+            selectedSeasonType={selectedSeasonType}
+            onPreviousDate={onPreviousDate}
+            onNextDate={onNextDate}
+            onPickDate={onPickDate}
+            onCurrentPeriod={onCurrentPeriod}
+            onJumpToNFLWeek={onJumpToNFLWeek}
+            onJumpToCFBWeek={onJumpToCFBWeek}
           />
         </ActionPanel>
       }

@@ -121,8 +121,14 @@ export interface BoxScore {
   players: {
     team: Team;
     statistics: {
+      name?: string; // Category name (e.g., "passing", "rushing" for football)
+      displayName?: string; // Display name for category
       athletes: {
-        athlete: { displayName: string };
+        athlete: {
+          displayName: string;
+          headshot?: { href: string };
+          position?: { abbreviation: string }; // Available for NBA, MLB, NHL, Soccer
+        };
         stats: string[];
       }[];
       names: string[];
