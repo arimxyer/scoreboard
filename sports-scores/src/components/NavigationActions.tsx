@@ -58,30 +58,16 @@ export default function NavigationActions({
       />
 
       {/* Current Period (This Week / Today) */}
-      <Action
-        title={currentLabel}
-        icon={Icon.Calendar}
-        shortcut={{ modifiers: ['cmd', 'ctrl'], key: 't' }}
-        onAction={onCurrentPeriod}
-      />
+      <Action title={currentLabel} icon={Icon.Calendar} onAction={onCurrentPeriod} />
 
       {/* Pick Specific Date (for non-weekly views) */}
       {!isFootball && (
-        <Action.PickDate
-          title="Pick Specific Date"
-          icon={Icon.Calendar}
-          shortcut={{ modifiers: ['cmd', 'ctrl'], key: 'd' }}
-          onChange={onPickDate}
-        />
+        <Action.PickDate title="Pick Specific Date" icon={Icon.Calendar} onChange={onPickDate} />
       )}
 
       {/* NFL Week Submenu */}
       {isNFL && onJumpToNFLWeek && (
-        <ActionPanel.Submenu
-          title="Jump to Week"
-          icon={Icon.List}
-          shortcut={{ modifiers: ['cmd', 'ctrl'], key: 'w' }}
-        >
+        <ActionPanel.Submenu title="Jump to Week" icon={Icon.List}>
           <ActionPanel.Section title="Regular Season">
             {Array.from({ length: 18 }, (_, i) => (
               <Action
@@ -139,11 +125,7 @@ export default function NavigationActions({
 
       {/* CFB Week Submenu */}
       {isCFB && onJumpToCFBWeek && (
-        <ActionPanel.Submenu
-          title="Jump to Week"
-          icon={Icon.List}
-          shortcut={{ modifiers: ['cmd', 'ctrl'], key: 'w' }}
-        >
+        <ActionPanel.Submenu title="Jump to Week" icon={Icon.List}>
           <ActionPanel.Section title="Regular Season">
             {Array.from({ length: 15 }, (_, i) => (
               <Action
