@@ -21,6 +21,17 @@ export default function Command() {
   // Parse search query
   const searchResult = useMemo(() => parseSearchQuery(searchText), [searchText]);
 
+  // Determine which leagues to fetch based on search query
+  const leaguesToFetch = useMemo(() => {
+    if (searchResult.type === 'league' || searchResult.type === 'combined') {
+      // User specified a league - only fetch that one
+      const [sport, leagueName] = searchResult.league!.split('/');
+      return LEAGUES.filter((l) => l.sport === sport && l.league === leagueName);
+    }
+    // Default: fetch all leagues (for team search or no search)
+    return LEAGUES;
+  }, [searchResult.type, searchResult.league]);
+
   // Current season year
   const currentSeason = useMemo(() => {
     return getYear(new Date());
@@ -54,27 +65,27 @@ export default function Command() {
     return undefined;
   }, [scoreboardOptionsKey]);
 
-  // Fetch all leagues in parallel
+  // Fetch only relevant leagues in parallel
   const { isLoading, data: allLeaguesGames } = usePromise(
-    async (options: ScoreboardOptions | undefined) => {
+    async (options: ScoreboardOptions | undefined, leagues: typeof LEAGUES) => {
       try {
         const results = await Promise.all(
-          LEAGUES.map((league) => getScoreboard(league.sport, league.league, undefined, options)),
+          leagues.map((league) => getScoreboard(league.sport, league.league, undefined, options)),
         );
-        return LEAGUES.map((league, i) => ({
+        return leagues.map((league, i) => ({
           league,
           games: results[i],
         }));
       } catch (err) {
         console.error('Error fetching scoreboard data:', err);
         // Return empty results on error rather than crashing
-        return LEAGUES.map((league) => ({
+        return leagues.map((league) => ({
           league,
           games: [],
         }));
       }
     },
-    [scoreboardOptions],
+    [scoreboardOptions, leaguesToFetch],
   );
 
   // Navigation callbacks
@@ -197,16 +208,16 @@ export default function Command() {
         leaguesToSearch = LEAGUES.filter((l) => l.sport === sport && l.league === leagueName);
       }
 
-      // Fetch recent games (last 14 days)
+      // Fetch recent games (last 7 days)
       const recentDates: string[] = [];
-      for (let i = 1; i <= 14; i++) {
+      for (let i = 1; i <= 7; i++) {
         const date = subDays(new Date(), i);
         recentDates.push(format(date, 'yyyyMMdd'));
       }
 
-      // Fetch upcoming games (next 14 days)
+      // Fetch upcoming games (next 7 days)
       const upcomingDates: string[] = [];
-      for (let i = 1; i <= 14; i++) {
+      for (let i = 1; i <= 7; i++) {
         const date = addDays(new Date(), i);
         upcomingDates.push(format(date, 'yyyyMMdd'));
       }
