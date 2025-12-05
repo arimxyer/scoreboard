@@ -13,7 +13,7 @@
   "commands": [
     {
       "name": "index",
-      "title": "scores",
+      "title": "Scores",
       "description": "View live scores and schedule",
       "mode": "view"
     }
