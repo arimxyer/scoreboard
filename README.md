@@ -1,4 +1,4 @@
-# Sports Scores
+# ScoreBoard
 
 Check live sports scores and schedules directly from Raycast.
 
