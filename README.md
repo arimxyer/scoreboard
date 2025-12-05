@@ -1,6 +1,19 @@
+<p align="center">
+  <img src="assets/command-icon.png" width="128" height="128" alt="ScoreBoard Logo">
+</p>
+
 # ScoreBoard
 
 Check live sports scores and schedules directly from Raycast.
+
+
+<p align="center">
+  <img src="media/main-view-list.png" alt="Main View" width="600">
+</p>
+
+<p align="center">
+  <img src="media/finalized-game-detail.png" alt="Game Details" width="600">
+</p>
 
 ## Features
 
@@ -14,7 +27,7 @@ Check live sports scores and schedules directly from Raycast.
 
 ## Usage
 
-Simply open Raycast and type "Check Scores" to get started. No configuration or API keys required!
+Simply open Raycast and type "Scores" to get started. No configuration or API keys required!
 
 ## Supported Leagues
 
@@ -25,6 +38,32 @@ Simply open Raycast and type "Check Scores" to get started. No configuration or 
 - 🏈 NCAA Football (College Football)
 - 🏀 NCAA Basketball (Men's College Basketball)
 - ⚽ Soccer (English Premier League)
+
+## (Quick) Manual Installation
+
+This extension can be installed directly from source:
+
+**Step 1:** Run the following command in your terminal (in a location of your choice - be sure to remember the path):
+
+```bash
+git clone https://github.com/ari1110/scoreboard.git && cd scoreboard && npm install && npm run build
+```
+
+**Step 2:** Open Raycast and search for "Import Extensions"
+
+**Step 3:** Find the path to the cloned `scoreboard` repo and choose it. 
+
+**Step 4:** The extension will now be available in Raycast.
+
+## Uninstallation
+
+To uninstall the extension: 
+
+**Step 1:** Open Raycast and search for "Manage Extensions". 
+
+**Step 2:** Find "ScoreBoard", and hit "Actions" (or Ctrl(CMD)+k) 
+
+**Step 3:** Scroll down to the "Danger Zone" section and select "Uninstall Extension".
 
 ## Data Source
 
